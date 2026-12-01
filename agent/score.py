@@ -1,7 +1,7 @@
 """Model-agnostic scoring: a thin adapter interface, JSON validation, retries, timeout.
 
 Pick a backend with LLM_PROVIDER=anthropic|openai|fake and LLM_MODEL=<model id>.
-Start with a cheap model; swap later without touching the rest of the code.
+Start with a cheap model (e.g. claude-haiku-5-5); swap later without touching the rest of the code.
 """
 from __future__ import annotations
 
@@ -30,10 +30,15 @@ class AnthropicClient:
         self.model = model
 
     def complete(self, prompt: str, timeout: float) -> str:
+        # thinking tokens count toward max_tokens, so leave headroom above the ~150-token JSON;
+        # low effort is plenty for a short extraction
         msg = self.client.messages.create(
-            model=self.model, max_tokens=400, timeout=timeout,
+            model=self.model, max_tokens=2000, timeout=timeout,
+            output_config={"effort": "low"},
             messages=[{"role": "user", "content": prompt}],
         )
+        if msg.stop_reason == "refusal":
+            raise ValueError(f"model declined: {getattr(msg.stop_details, 'category', None)}")
         return "".join(b.text for b in msg.content if b.type == "text")
 
 
