@@ -16,11 +16,10 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable
 
-from watcher.sources import Post, RateLimited, reddit_rss, telegram_preview
+from watcher.sources import Post, RateLimited, telegram_preview
 
 log = logging.getLogger("poller")
 
-SUBREDDITS = ["Scams", "CryptoScams", "phishing"]
 # Only public channels whose whole purpose is scam warnings. Fill in after checking each one.
 TELEGRAM_CHANNELS: list[str] = [c for c in os.getenv("TELEGRAM_CHANNELS", "").split(",") if c]
 
@@ -46,9 +45,7 @@ class SourceSchedule:
 
 
 def build_schedules() -> list[SourceSchedule]:
-    s = [SourceSchedule(f"reddit:{sub}", lambda sub=sub: reddit_rss(sub)) for sub in SUBREDDITS]
-    s += [SourceSchedule(f"telegram:{ch}", lambda ch=ch: telegram_preview(ch)) for ch in TELEGRAM_CHANNELS]
-    return s
+    return [SourceSchedule(f"telegram:{ch}", lambda ch=ch: telegram_preview(ch)) for ch in TELEGRAM_CHANNELS]
 
 
 def run_once(schedules: list[SourceSchedule], handle: Callable[[Post], None], now: float | None = None) -> int:

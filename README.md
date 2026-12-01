@@ -6,19 +6,20 @@ Weekend build modeled on the publicly described pattern of human-supervised, mod
 
 ## Scope and safety rules
 
-- **Public data only.** Public subreddit RSS feeds and public Telegram channel web previews (`t.me/s/<channel>`). No logins, no accounts, no joining groups.
+- **Public data only.** Public Telegram channel web previews (`t.me/s/<channel>`). No logins, no accounts, no joining groups.
+- **No Reddit.** Reddit shut down RSS on 2026-11-13 and is closing its public API, so it is not a source. Don't work around this with old.reddit.com or HTML scraping.
 - **No personas, no posting.** Never posts, replies, DMs, or impersonates anyone.
 - **Polite fetching.** Custom User-Agent, one request per source every 30–60 s with jitter, 15-minute backoff on HTTP 429.
 - **Minimal storage.** Post id, URL, timestamps, excerpt of 500 characters or less, model output. Excerpts are purged after 7 days (`store.db.purge_old_excerpts`).
 - **Redaction.** Usernames, handles, emails, and phone numbers are redacted in the dashboard and alerts. Wallet addresses are cut down to an 8-character prefix.
 - **Indicators describe scams, not people.** The prompt forbids outputting anything that identifies a victim or poster.
 - **A human reviews every alert.** Alerts are leads, not conclusions.
-- Before deploying, check each source's current terms (Reddit's data and public content policy, Telegram ToS).
+- Before deploying, check each source's current terms (e.g. Telegram ToS).
 
 ## How it works
 
 ```
-poller ──> sources (Reddit RSS, t.me/s) ──> Post
+poller ──> sources (t.me/s) ──> Post
               │
               ▼
 pipeline: insert (UNIQUE source+post_id) ─> simhash near-dup ─> LLM score (JSON, pydantic, retries)
@@ -31,7 +32,7 @@ Three timestamps per alert: `posted_at` (source), `detected_at` (ingest), `alert
 
 | Path | What |
 |---|---|
-| `watcher/sources.py` | Reddit Atom + Telegram preview parsers, `Post` dataclass |
+| `watcher/sources.py` | Telegram preview parser, `Post` dataclass (Reddit Atom parser kept but unused) |
 | `watcher/poller.py` | per-source schedule, jitter, 429 backoff, `--replay` |
 | `agent/` | prompt, pydantic schema, model-agnostic adapter (Anthropic / OpenAI / fake) |
 | `store/` | SQLite WAL, simhash dedupe, indicator sightings and alert rules |
@@ -72,6 +73,6 @@ _Fill in only with measured numbers. State the sample size and polling interval 
 
 ## Known limits
 
-- RSS and Telegram previews can lag behind the live site, so post→alert time is bounded by the source, not the agent.
+- Telegram previews can lag behind the live site, so post→alert time is bounded by the source, not the agent.
 - The near-duplicate check is a linear scan over recent posts. That's fine at demo scale but would need LSH buckets for more volume.
 - Small labeled set: treat precision and recall as rough.

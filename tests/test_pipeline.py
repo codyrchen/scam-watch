@@ -9,7 +9,7 @@ from pipeline import Pipeline
 from redact import redact
 from store import db
 from store.dedupe import hamming, simhash
-from watcher.poller import SourceSchedule, run_once
+from watcher.poller import SourceSchedule, build_schedules, run_once
 from watcher.sources import Post, RateLimited
 
 
@@ -19,7 +19,7 @@ def score_json(threat="crypto_investment_fraud", sev=4, inds=(("domain", "goldva
 
 
 def post(pid, text):
-    return Post("reddit:Scams", pid, f"https://reddit.com/{pid}", datetime.now(timezone.utc), "", text)
+    return Post("telegram:examplewarnings", pid, f"https://t.me/examplewarnings/{pid}", datetime.now(timezone.utc), "", text)
 
 
 @pytest.fixture
@@ -111,7 +111,7 @@ def test_redact():
 def test_poller_backs_off_on_429():
     def boom():
         raise RateLimited("x")
-    s = SourceSchedule("reddit:Scams", boom)
+    s = SourceSchedule("telegram:examplewarnings", boom)
     run_once([s], lambda p: None, now=100.0)
     assert not s.due(200.0)       # inside 15-min backoff
     assert s.due(100.0 + 901.0)
@@ -123,3 +123,9 @@ def test_poller_jitter_in_range():
     for _ in range(50):
         s.schedule_next(0.0, rng)
         assert 30.0 <= s.next_run <= 60.0
+
+
+def test_no_reddit_sources(monkeypatch):
+    monkeypatch.setattr("watcher.poller.TELEGRAM_CHANNELS", ["examplewarnings"])
+    names = [s.name for s in build_schedules()]
+    assert names == ["telegram:examplewarnings"]

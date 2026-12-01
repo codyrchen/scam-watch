@@ -1,7 +1,7 @@
 {
-  "source": "reddit:Scams",
+  "source": "telegram:examplewarnings",
   "post_id": "replay-demo-1",
-  "url": "https://www.reddit.com/r/Scams/",
+  "url": "https://t.me/examplewarnings/1",
   "title": "REPLACE with a real saved post during Sunday H7",
   "excerpt": "Paste a short excerpt (<500 chars) of a real public post here, and say on camera that it is a replay."
 }

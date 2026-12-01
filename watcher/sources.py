@@ -1,4 +1,7 @@
-"""Public sources only: Reddit RSS (Atom) and Telegram web previews (t.me/s/<channel>).
+"""Public sources only: Telegram web previews (t.me/s/<channel>).
+
+The Reddit RSS parser below is UNUSED: Reddit shut down RSS on 2026-11-13 and is
+closing its public API. It is kept for reference only and is not wired into the poller.
 
 No logins, no accounts, no joining groups. Each fetch function takes the raw
 document as text so parsing can be tested against saved fixtures; `fetch()`
@@ -26,7 +29,7 @@ class RateLimited(Exception):
 
 @dataclass(frozen=True)
 class Post:
-    source: str          # e.g. "reddit:Scams" or "telegram:somechannel"
+    source: str          # e.g. "telegram:somechannel"
     post_id: str         # stable id from the source
     url: str
     posted_at: datetime  # UTC
@@ -57,7 +60,9 @@ def _parse_dt(value: str) -> datetime:
     return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
-# ---------------------------------------------------------------- Reddit RSS
+# ------------------------------------------------------ Reddit RSS (UNUSED)
+# Reddit shut down RSS on 2026-11-13. Not used by the poller; do not re-enable,
+# and do not replace it with old.reddit.com or HTML scraping.
 def reddit_rss_url(subreddit: str) -> str:
     return f"https://www.reddit.com/r/{subreddit}/new/.rss"
 

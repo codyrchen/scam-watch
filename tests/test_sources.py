@@ -5,7 +5,7 @@ from watcher.sources import EXCERPT_CHARS, parse_reddit_rss, parse_telegram_prev
 FIX = Path(__file__).parent / "fixtures"
 
 
-def test_reddit_rss_parses_entries():
+def test_reddit_rss_parses_entries():  # parser is unused (Reddit RSS shut down), kept for reference
     posts = parse_reddit_rss((FIX / "reddit_scams.xml").read_text(), "Scams")
     assert [p.post_id for p in posts] == ["1abc001", "1abc002"]
     p = posts[0]
@@ -26,6 +26,7 @@ def test_telegram_preview_skips_media_only():
 
 
 def test_excerpt_is_truncated():
-    long = "<feed xmlns='http://www.w3.org/2005/Atom'><entry><id>t3_x</id><title>t</title>" \
-           f"<content>{'a ' * 2000}</content><updated>2026-01-01T00:00:00Z</updated></entry></feed>"
-    assert len(parse_reddit_rss(long, "Scams")[0].excerpt) <= EXCERPT_CHARS
+    long = ("<div class='tgme_widget_message' data-post='ch/1'>"
+            f"<div class='tgme_widget_message_text'>{'a ' * 2000}</div>"
+            "<time datetime='2026-01-01T00:00:00+00:00'></time></div>")
+    assert len(parse_telegram_preview(long, "ch")[0].excerpt) <= EXCERPT_CHARS

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- SYNTHETIC fixture in Reddit's Atom format. Replace with a real saved feed during H2-3. -->
+<!-- SYNTHETIC fixture in Reddit's Atom format. Reddit RSS was shut down 2026-11-13; this only covers the unused parser. -->
 <feed xmlns="http://www.w3.org/2005/Atom">
   <title>newest submissions : Scams</title>
   <entry>
