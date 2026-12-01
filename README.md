@@ -63,7 +63,7 @@ python -m watcher.poller --replay tests/fixtures/replay_post.json   # demo repla
 
 One service runs both processes (`start.sh`: poller in the background, gunicorn dashboard in the foreground), because a Railway volume attaches to a single service and both need the same SQLite file. If either process exits, the script exits and Railway restarts the service.
 
-- Built from the `Dockerfile`; `railway.json` sets the `/healthz` health check and restart-on-failure.
+- Built from the `Dockerfile`; `railway.json` sets the start command (`bash start.sh`, overriding any start command set in the Railway UI), the `/healthz` health check and restart-on-failure. There is no Procfile: Railway would create one service per Procfile entry.
 - Attach a volume mounted at `/data` and set `DB_PATH=/data/scamwatch.db`.
 - Set the variables from `.env` in Railway (never commit them). `DASHBOARD_PASSWORD` is required: without it `/` and `/alerts` return 503. `/healthz` stays open and only returns counters.
 - The poller purges excerpts older than 7 days every hour.
