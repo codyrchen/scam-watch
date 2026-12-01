@@ -43,16 +43,22 @@ def feed():
                                   heads=["Source", "Score", "Rationale", "Excerpt (redacted)", "Post→detect", ""])
 
 
+def _blocklist_cell(r) -> str:
+    if r["kind"] != "domain":
+        return "—"
+    return {1: "listed", 0: "not listed"}.get(r["blocklisted"], "unknown")
+
+
 @app.get("/alerts")
 def alerts():
     rows = conn.execute("""SELECT a.reason, a.kind, a.value, a.cluster_size, a.alerted_at,
-        p.posted_at, p.detected_at, p.url FROM alerts a JOIN posts p ON p.id = a.post_id
+        a.blocklisted, p.posted_at, p.detected_at, p.url FROM alerts a JOIN posts p ON p.id = a.post_id
         ORDER BY a.id DESC LIMIT 100""").fetchall()
-    out = [[r["reason"], r["kind"], redact(r["value"]), r["cluster_size"],
+    out = [[r["reason"], r["kind"], redact(r["value"]), r["cluster_size"], _blocklist_cell(r),
             _secs(r["detected_at"], r["alerted_at"]), _secs(r["posted_at"], r["alerted_at"]),
             f'<a href="{r["url"]}">link</a>'] for r in rows]
     return render_template_string(PAGE, title="Alerts", rows=out,
-                                  heads=["Reason", "Kind", "Indicator", "Posts", "Detect→alert", "Post→alert", ""])
+                                  heads=["Reason", "Kind", "Indicator", "Posts", "Blocklist", "Detect→alert", "Post→alert", ""])
 
 
 @app.get("/healthz")

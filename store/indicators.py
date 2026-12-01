@@ -30,6 +30,7 @@ class AlertCandidate:
     value: str
     post_row_id: int
     cluster_size: int
+    blocklisted: bool | None = None  # domains only
 
 
 def record_and_check(conn: sqlite3.Connection, post_row_id: int, score: Score,
@@ -63,8 +64,9 @@ def record_and_check(conn: sqlite3.Connection, post_row_id: int, score: Score,
 def insert_alert(conn: sqlite3.Connection, c: AlertCandidate) -> int | None:
     """Returns alert id, or None if this alert already exists (blocked by UNIQUE)."""
     cur = conn.execute(
-        "INSERT OR IGNORE INTO alerts(reason, kind, value, post_id, cluster_size) VALUES (?,?,?,?,?)",
-        (c.reason, c.kind, c.value, c.post_row_id, c.cluster_size))
+        "INSERT OR IGNORE INTO alerts(reason, kind, value, post_id, cluster_size, blocklisted) VALUES (?,?,?,?,?,?)",
+        (c.reason, c.kind, c.value, c.post_row_id, c.cluster_size,
+         None if c.blocklisted is None else int(c.blocklisted)))
     return cur.lastrowid if cur.rowcount else None
 
 

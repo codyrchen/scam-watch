@@ -26,6 +26,9 @@ pipeline: insert (UNIQUE source+post_id) ─> simhash near-dup ─> LLM score (J
               │
               ▼
 indicators: new_indicator?  campaign (≥3 independent posts in 6h)?  ─> alerts (UNIQUE) ─> Discord
+              │
+              ▼
+enrich: domain already on OpenPhish? (listed / not listed / unknown) ─> shown in alert + dashboard
 ```
 
 Three timestamps per alert: `posted_at` (source), `detected_at` (ingest), `alerted_at` (webhook sent).
@@ -36,6 +39,7 @@ Three timestamps per alert: `posted_at` (source), `detected_at` (ingest), `alert
 | `watcher/poller.py` | per-source schedule, jitter, 429 backoff, `--replay` |
 | `agent/` | prompt, pydantic schema, model-agnostic adapter (Anthropic / OpenAI / fake) |
 | `store/` | SQLite WAL, simhash dedupe, indicator sightings and alert rules |
+| `enrich/blocklist.py` | OpenPhish free feed lookup for domain indicators (cached, refreshed every 6 h) |
 | `notify/discord.py` | webhook alert with link + one-line rationale |
 | `app.py` | dashboard: `/`, `/alerts`, `/healthz` |
 | `eval/run_eval.py` | precision/recall on the held-out split + latency report |
@@ -76,4 +80,5 @@ _Fill in only with measured numbers. State the sample size and polling interval 
 - The Mastodon tag timeline only shows posts federated to mastodon.social, and many #scam posts are automated phishing-feed bots.
 - Telegram previews can lag behind the live site, so post→alert time is bounded by the source, not the agent.
 - The near-duplicate check is a linear scan over recent posts. That's fine at demo scale but would need LSH buckets for more volume.
+- Blocklist enrichment uses OpenPhish's free feed only (a few hundred URLs, updated about twice a day), so "not listed" is weak evidence. URLhaus exports need an abuse.ch Auth-Key since 2026-10-21, which requires an account, so URLhaus isn't used.
 - Small labeled set: treat precision and recall as rough.

@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS alerts (
     post_id     INTEGER NOT NULL REFERENCES posts(id),
     cluster_size INTEGER NOT NULL,
     alerted_at  TEXT,
+    blocklisted INTEGER,            -- domains: 1 listed, 0 not listed, NULL unknown / n.a.
     UNIQUE (reason, kind, value)    -- one alert per indicator per reason, ever
 );
 CREATE TABLE IF NOT EXISTS counters (name TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0);
@@ -61,6 +62,9 @@ def connect(path: str = "scamwatch.db") -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA busy_timeout=5000")
     conn.executescript(SCHEMA)
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(alerts)")}
+    if "blocklisted" not in cols:  # databases created before blocklist enrichment
+        conn.execute("ALTER TABLE alerts ADD COLUMN blocklisted INTEGER")
     return conn
 
 

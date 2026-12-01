@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from agent.score import LLMClient, ScoringError, client_from_env, score_post
+from enrich.blocklist import Blocklist
 from notify import discord
 from store import db
 from store.dedupe import find_near_dup, simhash
@@ -24,11 +25,12 @@ class Pipeline:
     client: LLMClient
     send: Callable[[str], bool] = discord.send
     model_name: str = ""
+    blocklist: Blocklist | None = None
 
     @classmethod
     def from_env(cls) -> "Pipeline":
         return cls(db.connect(os.getenv("DB_PATH", "scamwatch.db")), client_from_env(),
-                   model_name=os.getenv("LLM_MODEL", "fake"))
+                   model_name=os.getenv("LLM_MODEL", "fake"), blocklist=Blocklist.openphish())
 
     def handle(self, post: Post) -> list[int]:
         """Returns ids of alerts sent for this post."""
@@ -65,13 +67,17 @@ class Pipeline:
 
         sent = []
         for cand in record_and_check(c, row_id, score, is_near_dup=near is not None):
+            if cand.kind == "domain" and self.blocklist is not None:
+                cand.blocklisted = self.blocklist.check(cand.value)
             alert_id = insert_alert(c, cand)
             if alert_id is None:
                 db.bump(c, "alerts_blocked_dup")
                 continue
             c.commit()
             msg = discord.format_alert(cand.reason, cand.kind, cand.value, cand.cluster_size,
-                                       score.threat_type.value, score.severity, score.rationale, post.url)
+                                       score.threat_type.value, score.severity, score.rationale, post.url,
+                                       blocklist=self.blocklist.name if self.blocklist else None,
+                                       blocklisted=cand.blocklisted)
             if self.send(msg):
                 mark_alerted(c, alert_id)
                 db.bump(c, "alerts_sent")
