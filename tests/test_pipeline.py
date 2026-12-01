@@ -1,5 +1,6 @@
 import json
 import random
+from pathlib import Path
 from datetime import datetime, timezone
 
 import pytest
@@ -269,3 +270,40 @@ def test_discord_gives_up_after_retries(monkeypatch):
     from notify import discord
     monkeypatch.setattr(discord.requests, "post", lambda *a, **k: Resp(429, 0.1))
     assert not discord.send("hi", webhook_url="https://example.invalid/hook", sleep=lambda s: None)
+
+
+# ---- indicator validation (real model output from the live run: platform "X")
+REAL_X = (Path(__file__).parent / "fixtures" / "score_platform_x.json").read_text()
+
+
+def test_real_platform_x_output_scores_on_first_try():
+    c = FakeClient([REAL_X])
+    s = score_post("x", c)
+    assert c.calls == 1
+    assert [(i.kind.value, i.value) for i in s.indicators] == [
+        ("impersonated_brand", "Microsoft"), ("platform", "x (twitter)"), ("org_name", "$clippy")]
+
+
+@pytest.mark.parametrize("alias", ["X", "x.com", "Twitter", "https://twitter.com/", "www.x.com"])
+def test_platform_aliases_normalize_to_x_twitter(alias):
+    s = score_post("x", FakeClient([score_json(inds=(("platform", alias),))]))
+    assert s.indicators[0].value == "x (twitter)"
+
+
+def test_bad_indicator_is_dropped_and_logged_rest_kept(caplog):
+    raw = json.loads(score_json(inds=(("domain", "goldvault-trade.io"), ("org_name", "Z"),
+                                      ("domain", "y" * 120), ("wallet_prefix", "0x1234ab"))))
+    raw["indicators"].append({"kind": "phone", "value": "+1 555"})  # unknown kind
+    c = FakeClient([json.dumps(raw)])
+    with caplog.at_level("WARNING", logger="schema"):
+        s = score_post("x", c)
+    assert c.calls == 1
+    assert [(i.kind.value, i.value) for i in s.indicators] == [("domain", "goldvault-trade.io"),
+                                                              ("wallet_prefix", "0x1234ab")]
+    assert sum("dropped invalid indicator" in r.message for r in caplog.records) == 3
+
+
+def test_more_than_ten_indicators_keeps_first_ten():
+    inds = tuple(("domain", f"scam{i}.io") for i in range(13))
+    s = score_post("x", FakeClient([score_json(inds=inds)]))
+    assert [i.value for i in s.indicators] == [f"scam{i}.io" for i in range(10)]

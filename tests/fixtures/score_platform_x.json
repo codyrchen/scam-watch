@@ -1,0 +1,11 @@
+{
+  "threat_type": "crypto_investment_fraud",
+  "severity": 4,
+  "indicators": [
+    {"kind": "impersonated_brand", "value": "Microsoft"},
+    {"kind": "platform", "value": "X"},
+    {"kind": "org_name", "value": "$Clippy"}
+  ],
+  "rationale": "Hijacked Microsoft X account promoted a fake $Clippy crypto token and an impersonator account.",
+  "confidence": 0.8
+}

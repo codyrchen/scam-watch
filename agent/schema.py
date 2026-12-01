@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import logging
 from enum import Enum
 
-from pydantic import BaseModel, Field, ValidationInfo, field_validator
+from pydantic import BaseModel, Field, ValidationError, ValidationInfo, field_validator
+
+log = logging.getLogger("schema")
 
 
 class ThreatType(str, Enum):
@@ -21,6 +24,11 @@ class IndicatorKind(str, Enum):
     org_name = "org_name"             # fake company / "investment platform" name
     impersonated_brand = "impersonated_brand"  # real brand the scam copies; context only, never alerts
 
+
+# one name for the platform formerly called Twitter, so "X" (too short alone) and its aliases match
+PLATFORM_ALIASES = {"x": "x (twitter)", "x.com": "x (twitter)", "twitter": "x (twitter)",
+                    "twitter.com": "x (twitter)", "x (twitter)": "x (twitter)"}
+MAX_INDICATORS = 10
 
 RATIONALE_WORDS = 25
 RATIONALE_CHARS = 200
@@ -46,23 +54,45 @@ class Indicator(BaseModel):
     kind: IndicatorKind
     value: str = Field(min_length=2, max_length=80)
 
-    @field_validator("value")
+    @field_validator("value", mode="before")  # before the length checks, so "X" can become "x (twitter)"
     @classmethod
     def normalize(cls, v: str, info: ValidationInfo) -> str:
-        if info.data.get("kind") == IndicatorKind.impersonated_brand:
+        if not isinstance(v, str):
+            return v
+        kind = info.data.get("kind")
+        if kind == IndicatorKind.impersonated_brand:
             return v.strip()  # display-only; keep "PayPal" as written
         v = v.strip().lower()
         for prefix in ("https://", "http://", "www."):
             v = v.removeprefix(prefix)
-        return v.rstrip("/")
+        v = v.rstrip("/")
+        if kind == IndicatorKind.platform:
+            v = PLATFORM_ALIASES.get(v, v)
+        return v
 
 
 class Score(BaseModel):
     threat_type: ThreatType
     severity: int = Field(ge=1, le=5)
-    indicators: list[Indicator] = Field(default_factory=list, max_length=10)
+    indicators: list[Indicator] = Field(default_factory=list, max_length=MAX_INDICATORS)
     rationale: str = Field(max_length=200)
     confidence: float = Field(ge=0.0, le=1.0)
+
+    @field_validator("indicators", mode="before")
+    @classmethod
+    def drop_bad_indicators(cls, v):
+        """One bad indicator must never fail the whole score: drop it, log it, keep the rest."""
+        if not isinstance(v, list):
+            return v
+        good = []
+        for item in v:
+            try:
+                good.append(Indicator.model_validate(item))
+            except ValidationError as e:
+                log.warning("dropped invalid indicator %r: %s", item, "; ".join(err["msg"] for err in e.errors()))
+        if len(good) > MAX_INDICATORS:
+            log.warning("dropped %d indicators over the limit of %d", len(good) - MAX_INDICATORS, MAX_INDICATORS)
+        return good[:MAX_INDICATORS]
 
     @field_validator("rationale", mode="before")  # before the max_length check, so long text is cut, not rejected
     @classmethod
