@@ -51,6 +51,8 @@ def fmt(x):
 
 
 def main():
+    from dotenv import load_dotenv
+    load_dotenv()
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", default="test", choices=["tune", "test"])
     ap.add_argument("--csv", default=str(Path(__file__).parent / "labeled.csv"))

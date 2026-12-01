@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS scores (
     confidence  REAL NOT NULL,
     model       TEXT,
     scored_at   TEXT NOT NULL,
-    latency_ms  INTEGER
+    latency_ms  INTEGER,
+    brands      TEXT                -- impersonated brands, ", "-joined; context only
 );
 -- every time an indicator is seen in a post
 CREATE TABLE IF NOT EXISTS sightings (
@@ -65,7 +66,8 @@ def connect(path: str = "scamwatch.db") -> sqlite3.Connection:
     conn.executescript(SCHEMA)
     # columns added after the first release
     for table, col, decl in (("alerts", "blocklisted", "INTEGER"),
-                             ("posts", "is_bot", "INTEGER NOT NULL DEFAULT 0")):
+                             ("posts", "is_bot", "INTEGER NOT NULL DEFAULT 0"),
+                             ("scores", "brands", "TEXT")):
         if col not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
     return conn

@@ -111,6 +111,30 @@ def test_bot_post_can_raise_new_indicator(pipe):
     assert pipe.conn.execute("SELECT COUNT(*) FROM scores").fetchone()[0] == 1  # still scored
 
 
+# ---- impersonated brands: context only
+def test_impersonated_brand_keeps_case_and_dedupes():
+    s = score_post("x", FakeClient([score_json(inds=(("impersonated_brand", " PayPal "),
+                                                     ("impersonated_brand", "paypal"),
+                                                     ("org_name", "GoldVault Pro")))]))
+    assert s.brands == ["PayPal"]
+    assert s.indicators[2].value == "goldvault pro"  # other kinds still normalized
+
+
+def test_impersonated_brand_never_alerts_or_forms_campaign(pipe):
+    pipe.client = FakeClient([score_json(inds=(("impersonated_brand", "Migros"),)) for _ in CAMPAIGN_TEXTS])
+    for i, t in enumerate(CAMPAIGN_TEXTS):
+        assert pipe.handle(post(str(i), t)) == []
+    assert pipe.conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 0
+    assert pipe.conn.execute("SELECT COUNT(*) FROM sightings").fetchone()[0] == 0
+    assert pipe.conn.execute("SELECT brands FROM scores WHERE post_id=1").fetchone()[0] == "Migros"
+
+
+def test_alert_text_shows_impersonated_brand(pipe):
+    pipe.client = FakeClient([score_json(inds=(("domain", "migros-umfrage.ch"), ("impersonated_brand", "Migros")))])
+    assert len(pipe.handle(post("1", "fake Migros survey asks for card details"))) == 1
+    assert "impersonating Migros" in pipe.sent[0]
+
+
 def test_low_severity_or_not_threat_never_alerts(pipe):
     pipe.client = FakeClient([score_json(sev=2), score_json(threat="not_threat")])
     assert pipe.handle(post("1", "a vague question about scams in general")) == []
@@ -160,7 +184,21 @@ def test_poller_jitter_in_range():
 
 
 def test_no_reddit_sources(monkeypatch):
-    monkeypatch.setattr("watcher.poller.MASTODON_TAGS", ["scam"])
-    monkeypatch.setattr("watcher.poller.TELEGRAM_CHANNELS", ["examplewarnings"])
+    monkeypatch.setenv("MASTODON_TAGS", "scam")
+    monkeypatch.setenv("TELEGRAM_CHANNELS", "examplewarnings")
     names = [s.name for s in build_schedules()]
     assert names == ["mastodon:scam", "telegram:examplewarnings"]
+
+
+def test_slow_tags_poll_every_5_to_10_min(monkeypatch):
+    monkeypatch.delenv("MASTODON_TAGS", raising=False)
+    monkeypatch.delenv("MASTODON_SLOW_TAGS", raising=False)
+    monkeypatch.delenv("TELEGRAM_CHANNELS", raising=False)
+    by_name = {s.name: s for s in build_schedules()}
+    assert set(by_name) == {f"mastodon:{t}" for t in ("scam", "phishing", "pigbutchering", "cryptoscam", "fraud")}
+    rng = random.Random(0)
+    for name, s in by_name.items():
+        slow = name in ("mastodon:pigbutchering", "mastodon:cryptoscam")
+        for _ in range(20):
+            s.schedule_next(0.0, rng)
+            assert (300.0 <= s.next_run <= 600.0) if slow else (30.0 <= s.next_run <= 60.0)

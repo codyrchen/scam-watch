@@ -5,7 +5,7 @@ Return ONLY a JSON object with exactly these keys:
 {
   "threat_type": "romance_scam" | "crypto_investment_fraud" | "phishing" | "fake_job" | "other" | "not_threat",
   "severity": 1-5,
-  "indicators": [{"kind": "domain" | "wallet_prefix" | "platform" | "org_name", "value": "..."}],
+  "indicators": [{"kind": "domain" | "wallet_prefix" | "platform" | "org_name" | "impersonated_brand", "value": "..."}],
   "rationale": "<= 25 words",
   "confidence": 0.0-1.0
 }
@@ -17,7 +17,8 @@ Rules:
   - domain: scam websites or phishing URLs (bare domain, e.g. "fake-exchange.io").
   - wallet_prefix: first 8 characters of a scam wallet address only. Never output a full address.
   - platform: where first contact happened (e.g. "telegram", "whatsapp", "linkedin", "hinge").
-  - org_name: the fake company, "trading platform", or recruiter brand name.
+  - org_name: a fake company, "trading platform", or recruiter brand that the scammers made up.
+  - impersonated_brand: a real, legitimate company or agency the scam pretends to be (e.g. "PayPal", "Migros", "IRS"). Never put a real brand in org_name.
 - Never output usernames, real names, phone numbers, emails, or anything identifying a private person.
 - If unsure, lower confidence rather than guessing indicators.
 

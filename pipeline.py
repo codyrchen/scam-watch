@@ -61,9 +61,11 @@ class Pipeline:
             c.commit()
             return []
         latency_ms = int((time.perf_counter() - t0) * 1000)
-        c.execute("INSERT INTO scores VALUES (?,?,?,?,?,?,?,?)",
+        brands = score.brands
+        c.execute("INSERT INTO scores(post_id, threat_type, severity, rationale, confidence, model, scored_at,"
+                  " latency_ms, brands) VALUES (?,?,?,?,?,?,?,?,?)",
                   (row_id, score.threat_type.value, score.severity, score.rationale,
-                   score.confidence, self.model_name, db.now_iso(), latency_ms))
+                   score.confidence, self.model_name, db.now_iso(), latency_ms, ", ".join(brands) or None))
 
         sent = []
         for cand in record_and_check(c, row_id, score, is_near_dup=near is not None):
@@ -77,7 +79,7 @@ class Pipeline:
             msg = discord.format_alert(cand.reason, cand.kind, cand.value, cand.cluster_size,
                                        score.threat_type.value, score.severity, score.rationale, post.url,
                                        blocklist=self.blocklist.name if self.blocklist else None,
-                                       blocklisted=cand.blocklisted)
+                                       blocklisted=cand.blocklisted, brands=brands)
             if self.send(msg):
                 mark_alerted(c, alert_id)
                 db.bump(c, "alerts_sent")

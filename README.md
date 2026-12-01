@@ -9,10 +9,11 @@ Weekend build modeled on the publicly described pattern of human-supervised, mod
 - **Public data only.** The anonymous Mastodon hashtag timeline on mastodon.social (`/api/v1/timelines/tag/<tag>`, default `#scam #phishing #pigbutchering #cryptoscam #fraud`) and public Telegram channel web previews (`t.me/s/<channel>`). No logins, no accounts, no joining groups. (infosec.exchange requires auth for the tag timeline, so it isn't used.)
 - **No Reddit.** Reddit shut down RSS on 2026-11-13 and is closing its public API, so it is not a source. Don't work around this with old.reddit.com or HTML scraping.
 - **No personas, no posting.** Never posts, replies, DMs, or impersonates anyone.
-- **Polite fetching.** Custom User-Agent, one request per source every 30–60 s with jitter, 15-minute backoff on HTTP 429.
+- **Polite fetching.** Custom User-Agent, one request per source every 30–60 s with jitter (5–10 min for low-volume tags like #pigbutchering and #cryptoscam, `MASTODON_SLOW_TAGS`), 15-minute backoff on HTTP 429.
 - **Minimal storage.** Post id, URL, timestamps, excerpt of 500 characters or less, model output. Excerpts are purged after 7 days (`store.db.purge_old_excerpts`).
 - **Redaction.** Usernames, handles, emails, and phone numbers are redacted in the dashboard and alerts; Mastodon mentions are replaced with `[handle]` at parse time. Post links are left intact so a reviewer can open the source. Wallet addresses are cut down to an 8-character prefix.
 - **Indicators describe scams, not people.** The prompt forbids outputting anything that identifies a victim or poster.
+- **Impersonated brands are context, not indicators.** A real brand the scam copies (PayPal, Migros) is stored as `impersonated_brand` and shown as "impersonating X" in alerts and the dashboard, but never triggers a new-indicator alert or counts toward a campaign: unrelated scammers copy the same big brands constantly.
 - **A human reviews every alert.** Alerts are leads, not conclusions.
 - Before deploying, check each source's current terms (e.g. mastodon.social server rules, Telegram ToS).
 
@@ -49,8 +50,8 @@ Three timestamps per alert: `posted_at` (source), `detected_at` (ingest), `alert
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # fill in, then: export $(cat .env | xargs)
-pytest -q
+cp .env.example .env   # fill in; loaded automatically with python-dotenv (real env vars take precedence)
+pytest -q              # tests never read .env
 python -m watcher.poller                 # live
 python app.py                            # dashboard on :8000
 python -m watcher.poller --replay tests/fixtures/replay_post.json   # demo replay

@@ -4,11 +4,14 @@ from __future__ import annotations
 import os
 from datetime import datetime
 
+from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template_string
+from markupsafe import escape
 
 from redact import redact
 from store import db
 
+load_dotenv()  # .env in the working directory; real env vars win
 app = Flask(__name__)
 conn = db.connect(os.getenv("DB_PATH", "scamwatch.db"))
 
@@ -33,10 +36,11 @@ def _secs(a: str | None, b: str | None) -> str:
 @app.get("/")
 def feed():
     rows = conn.execute("""SELECT p.source, p.url, p.posted_at, p.detected_at, p.excerpt,
-        s.threat_type, s.severity, s.rationale FROM posts p LEFT JOIN scores s ON s.post_id = p.id
+        s.threat_type, s.severity, s.rationale, s.brands FROM posts p LEFT JOIN scores s ON s.post_id = p.id
         ORDER BY p.id DESC LIMIT 100""").fetchall()
     out = [[r["source"],
-            f'<span class="s s{r["severity"] or 1}">{r["severity"] or "-"}</span> {r["threat_type"] or "unscored"}',
+            f'<span class="s s{r["severity"] or 1}">{r["severity"] or "-"}</span> {r["threat_type"] or "unscored"}'
+            + (f'<br><small>impersonating {escape(r["brands"])}</small>' if r["brands"] else ""),
             redact(r["rationale"] or ""), redact((r["excerpt"] or "")[:160]),
             _secs(r["posted_at"], r["detected_at"]), f'<a href="{r["url"]}">link</a>'] for r in rows]
     return render_template_string(PAGE, title="Recent posts", rows=out,
@@ -52,13 +56,15 @@ def _blocklist_cell(r) -> str:
 @app.get("/alerts")
 def alerts():
     rows = conn.execute("""SELECT a.reason, a.kind, a.value, a.cluster_size, a.alerted_at,
-        a.blocklisted, p.posted_at, p.detected_at, p.url FROM alerts a JOIN posts p ON p.id = a.post_id
+        a.blocklisted, s.brands, p.posted_at, p.detected_at, p.url FROM alerts a JOIN posts p ON p.id = a.post_id
+        LEFT JOIN scores s ON s.post_id = a.post_id
         ORDER BY a.id DESC LIMIT 100""").fetchall()
     out = [[r["reason"], r["kind"], redact(r["value"]), r["cluster_size"], _blocklist_cell(r),
+            escape(f'impersonating {r["brands"]}') if r["brands"] else "—",
             _secs(r["detected_at"], r["alerted_at"]), _secs(r["posted_at"], r["alerted_at"]),
             f'<a href="{r["url"]}">link</a>'] for r in rows]
     return render_template_string(PAGE, title="Alerts", rows=out,
-                                  heads=["Reason", "Kind", "Indicator", "Posts", "Blocklist", "Detect→alert", "Post→alert", ""])
+                                  heads=["Reason", "Kind", "Indicator", "Posts", "Blocklist", "Context", "Detect→alert", "Post→alert", ""])
 
 
 @app.get("/healthz")

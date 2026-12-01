@@ -20,9 +20,14 @@ from watcher.sources import Post, RateLimited, mastodon_tag, telegram_preview
 
 log = logging.getLogger("poller")
 
-# Only public channels whose whole purpose is scam warnings. Fill in after checking each one.
-TELEGRAM_CHANNELS: list[str] = [c for c in os.getenv("TELEGRAM_CHANNELS", "").split(",") if c]
-MASTODON_TAGS: list[str] = [t for t in os.getenv("MASTODON_TAGS", "scam,phishing,pigbutchering,cryptoscam,fraud").split(",") if t]
+DEFAULT_MASTODON_TAGS = "scam,phishing,pigbutchering,cryptoscam,fraud"
+# low-volume tags (a few posts a week): poll every 5-10 min instead of 30-60 s
+DEFAULT_SLOW_TAGS = "pigbutchering,cryptoscam"
+SLOW_INTERVAL = (300.0, 600.0)
+
+
+def _env_list(name: str, default: str = "") -> list[str]:
+    return [x.strip() for x in os.getenv(name, default).split(",") if x.strip()]
 
 
 @dataclass
@@ -46,8 +51,16 @@ class SourceSchedule:
 
 
 def build_schedules() -> list[SourceSchedule]:
-    s = [SourceSchedule(f"mastodon:{t}", lambda t=t: mastodon_tag(t)) for t in MASTODON_TAGS]
-    s += [SourceSchedule(f"telegram:{ch}", lambda ch=ch: telegram_preview(ch)) for ch in TELEGRAM_CHANNELS]
+    # read env here, not at import, so main() can load .env first
+    slow = set(_env_list("MASTODON_SLOW_TAGS", DEFAULT_SLOW_TAGS))
+    s = []
+    for t in _env_list("MASTODON_TAGS", DEFAULT_MASTODON_TAGS):
+        sch = SourceSchedule(f"mastodon:{t}", lambda t=t: mastodon_tag(t))
+        if t in slow:
+            sch.min_interval, sch.max_interval = SLOW_INTERVAL
+        s.append(sch)
+    # Only public channels whose whole purpose is scam warnings. Fill in after checking each one.
+    s += [SourceSchedule(f"telegram:{ch}", lambda ch=ch: telegram_preview(ch)) for ch in _env_list("TELEGRAM_CHANNELS")]
     return s
 
 
@@ -81,7 +94,11 @@ def load_replay(path: str) -> Post:
 
 
 def main() -> None:
+    from dotenv import load_dotenv
+
     from pipeline import Pipeline  # local import so tests don't need env config
+
+    load_dotenv()  # .env in the working directory; real env vars win
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     ap = argparse.ArgumentParser()

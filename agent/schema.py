@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from enum import Enum
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 
 class ThreatType(str, Enum):
@@ -19,6 +19,7 @@ class IndicatorKind(str, Enum):
     wallet_prefix = "wallet_prefix"   # first 6-8 chars only, never a full address
     platform = "platform"             # app/site where first contact happened
     org_name = "org_name"             # fake company / "investment platform" name
+    impersonated_brand = "impersonated_brand"  # real brand the scam copies; context only, never alerts
 
 
 class Indicator(BaseModel):
@@ -27,7 +28,9 @@ class Indicator(BaseModel):
 
     @field_validator("value")
     @classmethod
-    def normalize(cls, v: str) -> str:
+    def normalize(cls, v: str, info: ValidationInfo) -> str:
+        if info.data.get("kind") == IndicatorKind.impersonated_brand:
+            return v.strip()  # display-only; keep "PayPal" as written
         v = v.strip().lower()
         for prefix in ("https://", "http://", "www."):
             v = v.removeprefix(prefix)
@@ -46,6 +49,16 @@ class Score(BaseModel):
     def short_rationale(cls, v: str) -> str:
         words = v.split()
         return " ".join(words[:25])
+
+    @property
+    def brands(self) -> list[str]:
+        """Impersonated brands, deduped case-insensitively, in order."""
+        seen, out = set(), []
+        for i in self.indicators:
+            if i.kind == IndicatorKind.impersonated_brand and i.value.lower() not in seen:
+                seen.add(i.value.lower())
+                out.append(i.value)
+        return out
 
     @property
     def is_threat(self) -> bool:

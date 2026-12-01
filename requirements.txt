@@ -5,3 +5,4 @@ beautifulsoup4>=4.12
 pytest>=8.0
 anthropic>=0.40   # or: openai>=1.40 (only the one you use is needed)
 gunicorn>=22
+python-dotenv>=1.0

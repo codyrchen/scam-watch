@@ -8,6 +8,10 @@ Two alert reasons:
 
 Platforms (telegram, whatsapp...) are too common to be "new", so they only count
 toward campaigns when combined, never alone.
+
+Impersonated brands (PayPal, Migros...) are context only: unrelated scammers copy the
+same big brands all the time, so they never raise new_indicator and never count toward
+campaigns. They're shown next to alerts so a reviewer knows what the scam pretends to be.
 """
 from __future__ import annotations
 
