@@ -32,8 +32,11 @@ class Pipeline:
         return cls(db.connect(os.getenv("DB_PATH", "scamwatch.db")), client_from_env(),
                    model_name=os.getenv("LLM_MODEL", "fake"), blocklist=Blocklist.openphish())
 
-    def handle(self, post: Post) -> list[int]:
-        """Returns ids of alerts sent for this post."""
+    def handle(self, post: Post, backfill: bool = False) -> list[int]:
+        """Returns ids of alerts sent for this post.
+
+        backfill=True (warm start): score the post and record its indicators, but never alert,
+        so the backlog a source returns on its first poll doesn't flood Discord."""
         c = self.conn
         h = simhash(post.text)
         near = find_near_dup(c, h)
@@ -70,8 +73,13 @@ class Pipeline:
                   (row_id, score.threat_type.value, score.severity, score.rationale,
                    score.confidence, self.model_name, db.now_iso(), latency_ms, ", ".join(brands) or None))
 
+        candidates = record_and_check(c, row_id, score, is_near_dup=near is not None)  # records sightings
+        if backfill:
+            db.bump(c, "backfilled")
+            c.commit()
+            return []
         sent = []
-        for cand in record_and_check(c, row_id, score, is_near_dup=near is not None):
+        for cand in candidates:
             if cand.kind == "domain" and self.blocklist is not None:
                 cand.blocklisted = self.blocklist.check(cand.value)
             alert_id = insert_alert(c, cand)

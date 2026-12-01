@@ -34,6 +34,8 @@ enrich: domain already on OpenPhish? (listed / not listed / unknown) ─> shown 
 
 Three timestamps per alert: `posted_at` (source), `detected_at` (ingest), `alerted_at` (webhook sent).
 
+**Warm start.** On each source's first successful poll, posts published before the poller started are scored and their indicators recorded, but they never alert (counted as `backfilled` in `/healthz`). Without this, the first poll's backlog (months old for slow tags) floods Discord and makes post→alert latency meaningless.
+
 | Path | What |
 |---|---|
 | `watcher/sources.py` | Mastodon tag + Telegram preview parsers, `Post` dataclass (Reddit Atom parser kept but unused) |

@@ -39,6 +39,7 @@ class SourceSchedule:
     backoff_until: float = 0.0
     next_run: float = 0.0
     backoff_seconds: float = 900.0  # 15 min pause after a 429
+    warmed: bool = False            # set after the first successful poll (warm start)
 
     def due(self, now: float) -> bool:
         return now >= max(self.next_run, self.backoff_until)
@@ -64,8 +65,12 @@ def build_schedules() -> list[SourceSchedule]:
     return s
 
 
-def run_once(schedules: list[SourceSchedule], handle: Callable[[Post], None], now: float | None = None) -> int:
-    """Fetch every due source once; returns number of posts handed to `handle`."""
+def run_once(schedules: list[SourceSchedule], handle: Callable[..., object], now: float | None = None,
+             started_at: datetime | None = None) -> int:
+    """Fetch every due source once; returns number of posts handed to `handle`.
+
+    Warm start: until a source's first successful poll, posts published before `started_at`
+    are handed over with backfill=True (scored and recorded, never alerted)."""
     now = time.monotonic() if now is None else now
     count = 0
     for sch in schedules:
@@ -73,8 +78,10 @@ def run_once(schedules: list[SourceSchedule], handle: Callable[[Post], None], no
             continue
         try:
             for post in sch.fetch():
-                handle(post)
+                backfill = started_at is not None and not sch.warmed and post.posted_at < started_at
+                handle(post, backfill=backfill)
                 count += 1
+            sch.warmed = True
         except RateLimited:
             log.warning("429 from %s, backing off %ss", sch.name, sch.backoff_seconds)
             sch.rate_limited(now)
@@ -114,8 +121,9 @@ def main() -> None:
         return
 
     schedules = build_schedules()
+    started_at = datetime.now(timezone.utc)
     while True:
-        run_once(schedules, pipe.handle)
+        run_once(schedules, pipe.handle, started_at=started_at)
         time.sleep(1.0)
 
 

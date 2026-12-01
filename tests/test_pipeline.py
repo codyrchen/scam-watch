@@ -198,7 +198,7 @@ def test_poller_backs_off_on_429():
     def boom():
         raise RateLimited("x")
     s = SourceSchedule("telegram:examplewarnings", boom)
-    run_once([s], lambda p: None, now=100.0)
+    run_once([s], lambda p, **kw: None, now=100.0)
     assert not s.due(200.0)       # inside 15-min backoff
     assert s.due(100.0 + 901.0)
 
@@ -307,3 +307,44 @@ def test_more_than_ten_indicators_keeps_first_ten():
     inds = tuple(("domain", f"scam{i}.io") for i in range(13))
     s = score_post("x", FakeClient([score_json(inds=inds)]))
     assert [i.value for i in s.indicators] == [f"scam{i}.io" for i in range(10)]
+
+
+# ---- warm start
+def test_warm_start_backfills_first_poll_without_alerting(pipe):
+    from datetime import timedelta
+    start = datetime(2026, 12, 1, 22, 0, tzinfo=timezone.utc)
+
+    def at(pid, text, when):
+        return Post("mastodon:scam", pid, f"https://mastodon.social/@x/{pid}", when, "", text)
+
+    old = at("1", "old post: goldvault-trade.io stole my deposit", start - timedelta(hours=3))
+    new = at("2", "just now: fake recruiter northbridge-hr.work wants a fee", start + timedelta(seconds=5))
+    later_old = at("3", "older post that federated late: cashapp-secures.io refund", start - timedelta(hours=1))
+    repeat = at("4", "another victim of goldvault-trade.io today, withdrawals frozen", start + timedelta(minutes=2))
+    pipe.client = FakeClient([score_json(inds=(("domain", "goldvault-trade.io"),)),
+                              score_json(inds=(("domain", "northbridge-hr.work"),)),
+                              score_json(inds=(("domain", "cashapp-secures.io"),)),
+                              score_json(inds=(("domain", "goldvault-trade.io"),))])
+    polls = [[old, new], [later_old, repeat]]
+    s = SourceSchedule("mastodon:scam", lambda: polls.pop(0))
+
+    run_once([s], pipe.handle, now=0.0, started_at=start)
+    alerted = [r["value"] for r in pipe.conn.execute("SELECT value FROM alerts ORDER BY id")]
+    assert alerted == ["northbridge-hr.work"]   # only the post published after start
+    assert s.warmed
+
+    run_once([s], pipe.handle, now=1000.0, started_at=start)
+    alerted = [r["value"] for r in pipe.conn.execute("SELECT value FROM alerts ORDER BY id")]
+    # after the first poll everything alerts normally; goldvault was recorded during backfill, so not "new"
+    assert alerted == ["northbridge-hr.work", "cashapp-secures.io"]
+    counters = dict(pipe.conn.execute("SELECT name, n FROM counters").fetchall())
+    assert counters["backfilled"] == 1
+    assert pipe.conn.execute("SELECT COUNT(*) FROM scores").fetchone()[0] == 4  # backfilled post was scored
+
+
+def test_failed_first_poll_does_not_end_warm_start():
+    def boom():
+        raise RuntimeError("down")
+    s = SourceSchedule("mastodon:scam", boom)
+    run_once([s], lambda p, **kw: None, now=0.0, started_at=datetime.now(timezone.utc))
+    assert not s.warmed
