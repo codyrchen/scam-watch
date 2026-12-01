@@ -1,11 +1,17 @@
-"""Read-only dashboard: / (recent posts), /alerts, /healthz."""
+"""Read-only dashboard: / (recent posts), /alerts, /healthz.
+
+/ and /alerts need HTTP Basic auth with DASHBOARD_PASSWORD (any username); without it set
+they return 503, so a public deploy is never open by accident. /healthz stays open for the
+platform health check and only returns counters.
+"""
 from __future__ import annotations
 
+import hmac
 import os
 from datetime import datetime
 
 from dotenv import load_dotenv
-from flask import Flask, jsonify, render_template_string
+from flask import Flask, Response, jsonify, render_template_string, request
 from markupsafe import escape
 
 from redact import redact
@@ -31,6 +37,21 @@ def _secs(a: str | None, b: str | None) -> str:
     if not a or not b:
         return "—"
     return f"{(datetime.fromisoformat(b) - datetime.fromisoformat(a)).total_seconds():.1f}s"
+
+
+@app.before_request
+def require_password():
+    if request.path == "/healthz":
+        return None
+    password = os.getenv("DASHBOARD_PASSWORD", "")
+    if not password:
+        return Response("Dashboard disabled: set DASHBOARD_PASSWORD.\n", 503, mimetype="text/plain")
+    auth = request.authorization
+    given = (auth.password or "") if auth else ""
+    if not hmac.compare_digest(given.encode(), password.encode()):
+        return Response("Password required.\n", 401, {"WWW-Authenticate": 'Basic realm="scam-watch"'},
+                        mimetype="text/plain")
+    return None
 
 
 @app.get("/")

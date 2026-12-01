@@ -1,0 +1,9 @@
+# never ship secrets or local data in the image
+.env
+*.db
+*.db-wal
+*.db-shm
+.venv/
+.git/
+__pycache__/
+.pytest_cache/

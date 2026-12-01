@@ -104,6 +104,7 @@ def main() -> None:
     from dotenv import load_dotenv
 
     from pipeline import Pipeline  # local import so tests don't need env config
+    from store import db
 
     load_dotenv()  # .env in the working directory; real env vars win
 
@@ -122,8 +123,14 @@ def main() -> None:
 
     schedules = build_schedules()
     started_at = datetime.now(timezone.utc)
+    next_purge = 0.0
     while True:
         run_once(schedules, pipe.handle, started_at=started_at)
+        if time.monotonic() >= next_purge:  # excerpts are kept 7 days at most
+            purged = db.purge_old_excerpts(pipe.conn)
+            if purged:
+                log.info("purged %d excerpts older than 7 days", purged)
+            next_purge = time.monotonic() + 3600
         time.sleep(1.0)
 
 
