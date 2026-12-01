@@ -1,0 +1,77 @@
+# scam-watch
+
+A small agent that watches **public** scam-report feeds, uses an LLM to pull out scam indicators (domains, wallet prefixes, fake company names), and alerts a human when it sees a **new indicator** or the **same indicator across several independent posts** (a likely campaign).
+
+Weekend build modeled on the publicly described pattern of human-supervised, model-agnostic monitoring agents (watch → score → dedupe → alert → human review). Not affiliated with any company and does not reflect anyone's internal systems.
+
+## Scope and safety rules
+
+- **Public data only.** Public subreddit RSS feeds and public Telegram channel web previews (`t.me/s/<channel>`). No logins, no accounts, no joining groups.
+- **No personas, no posting.** Never posts, replies, DMs, or impersonates anyone.
+- **Polite fetching.** Custom User-Agent, one request per source every 30–60 s with jitter, 15-minute backoff on HTTP 429.
+- **Minimal storage.** Post id, URL, timestamps, excerpt of 500 characters or less, model output. Excerpts are purged after 7 days (`store.db.purge_old_excerpts`).
+- **Redaction.** Usernames, handles, emails, and phone numbers are redacted in the dashboard and alerts. Wallet addresses are cut down to an 8-character prefix.
+- **Indicators describe scams, not people.** The prompt forbids outputting anything that identifies a victim or poster.
+- **A human reviews every alert.** Alerts are leads, not conclusions.
+- Before deploying, check each source's current terms (Reddit's data and public content policy, Telegram ToS).
+
+## How it works
+
+```
+poller ──> sources (Reddit RSS, t.me/s) ──> Post
+              │
+              ▼
+pipeline: insert (UNIQUE source+post_id) ─> simhash near-dup ─> LLM score (JSON, pydantic, retries)
+              │
+              ▼
+indicators: new_indicator?  campaign (≥3 independent posts in 6h)?  ─> alerts (UNIQUE) ─> Discord
+```
+
+Three timestamps per alert: `posted_at` (source), `detected_at` (ingest), `alerted_at` (webhook sent).
+
+| Path | What |
+|---|---|
+| `watcher/sources.py` | Reddit Atom + Telegram preview parsers, `Post` dataclass |
+| `watcher/poller.py` | per-source schedule, jitter, 429 backoff, `--replay` |
+| `agent/` | prompt, pydantic schema, model-agnostic adapter (Anthropic / OpenAI / fake) |
+| `store/` | SQLite WAL, simhash dedupe, indicator sightings and alert rules |
+| `notify/discord.py` | webhook alert with link + one-line rationale |
+| `app.py` | dashboard: `/`, `/alerts`, `/healthz` |
+| `eval/run_eval.py` | precision/recall on the held-out split + latency report |
+
+## Run
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env   # fill in, then: export $(cat .env | xargs)
+pytest -q
+python -m watcher.poller                 # live
+python app.py                            # dashboard on :8000
+python -m watcher.poller --replay tests/fixtures/replay_post.json   # demo replay
+```
+
+## Evaluation
+
+`eval/labeled.csv` has hand-labeled posts with `split = tune | test`. Tune the prompt and threshold on `tune` only; report numbers from `test` only.
+
+```bash
+python -m eval.run_eval --split test --db scamwatch.db
+```
+
+## Results
+
+_Fill in only with measured numbers. State the sample size and polling interval next to every figure._
+
+- Run window: 
+- Posts processed / duplicates blocked / alerts sent: 
+- Held-out test set: n = , precision =  (x/y), recall =  (x/y)
+- Detect→alert latency: median , p90 
+- Post→alert latency: median  (includes the 30–60 s polling interval and source feed lag)
+- Cost per 1,000 posts: 
+
+## Known limits
+
+- RSS and Telegram previews can lag behind the live site, so post→alert time is bounded by the source, not the agent.
+- The near-duplicate check is a linear scan over recent posts. That's fine at demo scale but would need LSH buckets for more volume.
+- Small labeled set: treat precision and recall as rough.

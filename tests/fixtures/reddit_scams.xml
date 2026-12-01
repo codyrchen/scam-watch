@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SYNTHETIC fixture in Reddit's Atom format. Replace with a real saved feed during H2-3. -->
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>newest submissions : Scams</title>
+  <entry>
+    <author><name>/u/example_user1</name></author>
+    <content type="html">&lt;!-- SC_OFF --&gt;&lt;div class="md"&gt;&lt;p&gt;Met someone on Hinge who moved us to WhatsApp and pushed me to deposit USDT on goldvault-trade.io. Now they want a 20% &amp;quot;tax&amp;quot; to withdraw.&lt;/p&gt;&lt;/div&gt;&lt;!-- SC_ON --&gt; &amp;#32; submitted by &amp;#32; &lt;a href="https://www.reddit.com/user/example_user1"&gt; /u/example_user1 &lt;/a&gt;</content>
+    <id>t3_1abc001</id>
+    <link href="https://www.reddit.com/r/Scams/comments/1abc001/is_this_pig_butchering/" />
+    <updated>2026-12-05T14:02:11+00:00</updated>
+    <published>2026-12-05T14:02:11+00:00</published>
+    <title>Is this pig butchering?</title>
+  </entry>
+  <entry>
+    <author><name>/u/example_user2</name></author>
+    <content type="html">&lt;div class="md"&gt;&lt;p&gt;Weekly reminder: never pay to get a job.&lt;/p&gt;&lt;/div&gt; submitted by &lt;a href="https://www.reddit.com/user/example_user2"&gt; /u/example_user2 &lt;/a&gt;</content>
+    <id>t3_1abc002</id>
+    <link href="https://www.reddit.com/r/Scams/comments/1abc002/weekly_reminder/" />
+    <updated>2026-12-05T13:40:00+00:00</updated>
+    <title>Weekly reminder</title>
+  </entry>
+</feed>

@@ -1,0 +1,65 @@
+"""Read-only dashboard: / (recent posts), /alerts, /healthz."""
+from __future__ import annotations
+
+import os
+from datetime import datetime
+
+from flask import Flask, jsonify, render_template_string
+
+from redact import redact
+from store import db
+
+app = Flask(__name__)
+conn = db.connect(os.getenv("DB_PATH", "scamwatch.db"))
+
+PAGE = """<!doctype html><title>scam-watch</title>
+<style>body{font:14px system-ui;margin:2rem;max-width:1100px}table{border-collapse:collapse;width:100%}
+td,th{padding:.4rem;border-bottom:1px solid #ddd;text-align:left;vertical-align:top}
+.s{display:inline-block;padding:0 .4rem;border-radius:4px;color:#fff}
+.s1,.s2{background:#888}.s3{background:#c80}.s4,.s5{background:#c22}
+.note{background:#f4f4f4;padding:.6rem;border-radius:6px}</style>
+<p class=note>Public data only · human reviews every alert · built from Aslan's public product description; not affiliated.</p>
+<p><a href="/">Posts</a> · <a href="/alerts">Alerts</a></p>
+<h2>{{title}}</h2><table><tr>{% for h in heads %}<th>{{h}}</th>{% endfor %}</tr>
+{% for r in rows %}<tr>{% for c in r %}<td>{{c|safe}}</td>{% endfor %}</tr>{% endfor %}</table>"""
+
+
+def _secs(a: str | None, b: str | None) -> str:
+    if not a or not b:
+        return "—"
+    return f"{(datetime.fromisoformat(b) - datetime.fromisoformat(a)).total_seconds():.1f}s"
+
+
+@app.get("/")
+def feed():
+    rows = conn.execute("""SELECT p.source, p.url, p.posted_at, p.detected_at, p.excerpt,
+        s.threat_type, s.severity, s.rationale FROM posts p LEFT JOIN scores s ON s.post_id = p.id
+        ORDER BY p.id DESC LIMIT 100""").fetchall()
+    out = [[r["source"],
+            f'<span class="s s{r["severity"] or 1}">{r["severity"] or "-"}</span> {r["threat_type"] or "unscored"}',
+            redact(r["rationale"] or ""), redact((r["excerpt"] or "")[:160]),
+            _secs(r["posted_at"], r["detected_at"]), f'<a href="{r["url"]}">link</a>'] for r in rows]
+    return render_template_string(PAGE, title="Recent posts", rows=out,
+                                  heads=["Source", "Score", "Rationale", "Excerpt (redacted)", "Post→detect", ""])
+
+
+@app.get("/alerts")
+def alerts():
+    rows = conn.execute("""SELECT a.reason, a.kind, a.value, a.cluster_size, a.alerted_at,
+        p.posted_at, p.detected_at, p.url FROM alerts a JOIN posts p ON p.id = a.post_id
+        ORDER BY a.id DESC LIMIT 100""").fetchall()
+    out = [[r["reason"], r["kind"], redact(r["value"]), r["cluster_size"],
+            _secs(r["detected_at"], r["alerted_at"]), _secs(r["posted_at"], r["alerted_at"]),
+            f'<a href="{r["url"]}">link</a>'] for r in rows]
+    return render_template_string(PAGE, title="Alerts", rows=out,
+                                  heads=["Reason", "Kind", "Indicator", "Posts", "Detect→alert", "Post→alert", ""])
+
+
+@app.get("/healthz")
+def healthz():
+    counters = {r["name"]: r["n"] for r in conn.execute("SELECT name, n FROM counters")}
+    return jsonify(ok=True, counters=counters)
+
+
+if __name__ == "__main__":
+    app.run(port=int(os.getenv("PORT", 8000)))

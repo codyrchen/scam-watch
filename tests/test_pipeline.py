@@ -1,0 +1,125 @@
+import json
+import random
+from datetime import datetime, timezone
+
+import pytest
+
+from agent.score import FakeClient, ScoringError, score_post
+from pipeline import Pipeline
+from redact import redact
+from store import db
+from store.dedupe import hamming, simhash
+from watcher.poller import SourceSchedule, run_once
+from watcher.sources import Post, RateLimited
+
+
+def score_json(threat="crypto_investment_fraud", sev=4, inds=(("domain", "goldvault-trade.io"),)):
+    return json.dumps({"threat_type": threat, "severity": sev, "rationale": "deposit then withdrawal tax",
+                       "confidence": 0.8, "indicators": [{"kind": k, "value": v} for k, v in inds]})
+
+
+def post(pid, text):
+    return Post("reddit:Scams", pid, f"https://reddit.com/{pid}", datetime.now(timezone.utc), "", text)
+
+
+@pytest.fixture
+def pipe():
+    sent = []
+    p = Pipeline(db.connect(":memory:"), FakeClient(), send=lambda m: sent.append(m) or True)
+    p.sent = sent
+    return p
+
+
+# ---- scoring
+def test_score_parses_fenced_json_and_normalizes():
+    s = score_post("x", FakeClient(["```json\n" + score_json(inds=(("domain", "https://www.Foo.io/"),)) + "\n```"]))
+    assert s.indicators[0].value == "foo.io"
+
+
+def test_score_retries_on_bad_json():
+    c = FakeClient(["not json", score_json()])
+    assert score_post("x", c).severity == 4 and c.calls == 2
+
+
+def test_score_gives_up():
+    with pytest.raises(ScoringError):
+        score_post("x", FakeClient(["nope", "nope", "nope"]), retries=2)
+
+
+# ---- dedupe
+def test_simhash_near_dup():
+    a = "Fake recruiter Northbridge Staffing asks for a $200 equipment fee before you start the job"
+    b = a + " !!"
+    c = "Completely different post about a romance scammer on Hinge asking for gift cards"
+    assert hamming(simhash(a), simhash(b)) <= 3
+    assert hamming(simhash(a), simhash(c)) > 10
+
+
+def test_exact_duplicate_blocked(pipe):
+    pipe.client = FakeClient([score_json()])
+    pipe.handle(post("1", "pig butchering goldvault"))
+    pipe.handle(post("1", "pig butchering goldvault"))
+    n = pipe.conn.execute("SELECT n FROM counters WHERE name='duplicates_blocked'").fetchone()[0]
+    assert n == 1
+
+
+# ---- alerts
+def test_new_indicator_alert_once(pipe):
+    pipe.client = FakeClient([score_json(), score_json()])
+    assert len(pipe.handle(post("1", "first victim story about goldvault exchange deposit"))) == 1
+    # same domain, different post: no second new_indicator alert
+    assert pipe.handle(post("2", "totally separate person, also lost money, romance on whatsapp")) == []
+    assert "goldvault-trade.io" in pipe.sent[0]
+
+
+def test_campaign_alert_after_three_independent_posts(pipe):
+    texts = ["Lost 4k to goldvault after a Hinge match moved me to WhatsApp",
+             "My uncle was told to buy USDT and send to goldvault, now they want taxes",
+             "Coworker pushed this trading app goldvault, withdrawals frozen, support asks fees"]
+    pipe.client = FakeClient([score_json() for _ in texts])
+    alerts = [pipe.handle(post(str(i), t)) for i, t in enumerate(texts)]
+    reasons = [r["reason"] for r in pipe.conn.execute("SELECT reason FROM alerts ORDER BY id")]
+    assert reasons == ["new_indicator", "campaign"]
+    assert alerts[2]  # campaign fired on the third post
+    assert "3 separate posts" in pipe.sent[-1]
+
+
+def test_low_severity_or_not_threat_never_alerts(pipe):
+    pipe.client = FakeClient([score_json(sev=2), score_json(threat="not_threat")])
+    assert pipe.handle(post("1", "a vague question about scams in general")) == []
+    assert pipe.handle(post("2", "a weekly reminder post with no specifics")) == []
+
+
+def test_alert_has_timestamps(pipe):
+    pipe.client = FakeClient([score_json()])
+    pipe.handle(post("1", "goldvault story"))
+    r = pipe.conn.execute("SELECT a.alerted_at, p.detected_at, p.posted_at FROM alerts a "
+                          "JOIN posts p ON p.id=a.post_id").fetchone()
+    assert all(r)
+
+
+# ---- redaction
+def test_redact():
+    out = redact("dm @scam_helper or u/someone, mail a.b@gmail.com, call +1 (555) 123-4567, "
+                 "send to 0x1234567890abcdef1234567890abcdef12345678")
+    for leaked in ("scam_helper", "someone", "gmail", "123-4567", "90abcdef1234"):
+        assert leaked not in out
+    assert "0x123456…" in out
+
+
+# ---- poller
+def test_poller_backs_off_on_429():
+    def boom():
+        raise RateLimited("x")
+    s = SourceSchedule("reddit:Scams", boom)
+    run_once([s], lambda p: None, now=100.0)
+    assert not s.due(200.0)       # inside 15-min backoff
+    assert s.due(100.0 + 901.0)
+
+
+def test_poller_jitter_in_range():
+    s = SourceSchedule("x", lambda: [])
+    rng = random.Random(0)
+    for _ in range(50):
+        s.schedule_next(0.0, rng)
+        assert 30.0 <= s.next_run <= 60.0
