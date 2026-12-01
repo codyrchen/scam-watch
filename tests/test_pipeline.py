@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from agent.schema import truncate_rationale
 from agent.score import FakeClient, ScoringError, score_post
 from pipeline import Pipeline
 from notify.discord import format_alert
@@ -46,6 +47,32 @@ def test_score_retries_on_bad_json():
 def test_score_gives_up():
     with pytest.raises(ScoringError):
         score_post("x", FakeClient(["nope", "nope", "nope"]), retries=2)
+
+
+# ---- rationale length
+def test_rationale_under_limit_is_kept():
+    assert truncate_rationale("  Fake   survey  lure. ") == "Fake survey lure."
+
+
+def test_rationale_cut_at_last_sentence_within_25_words():
+    text = ("Post warns of a fake Migros survey scam, a phishing lure impersonating a Swiss retailer. "
+            "The linked article is a news report, not a scam page itself.")
+    assert truncate_rationale(text) == ("Post warns of a fake Migros survey scam, a phishing lure "
+                                        "impersonating a Swiss retailer. …")
+
+
+def test_rationale_without_sentence_end_cut_at_word():
+    out = truncate_rationale(" ".join(f"w{i}" for i in range(40)))
+    assert out == " ".join(f"w{i}" for i in range(25)) + "…"
+
+
+def test_long_rationale_is_trimmed_not_retried():
+    long = "Supercalifragilistic " * 12 + "end."  # 13 words but well over 200 chars
+    raw = json.loads(score_json())
+    raw["rationale"] = long
+    c = FakeClient([json.dumps(raw)])
+    s = score_post("x", c)
+    assert c.calls == 1 and len(s.rationale) <= 200 and s.rationale.endswith("…")
 
 
 # ---- dedupe

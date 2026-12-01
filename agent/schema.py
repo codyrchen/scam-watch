@@ -22,6 +22,26 @@ class IndicatorKind(str, Enum):
     impersonated_brand = "impersonated_brand"  # real brand the scam copies; context only, never alerts
 
 
+RATIONALE_WORDS = 25
+RATIONALE_CHARS = 200
+
+
+def truncate_rationale(text: str, max_words: int = RATIONALE_WORDS, max_chars: int = RATIONALE_CHARS) -> str:
+    """Cut to the last sentence boundary within max_words, else at a word; add "…" if cut."""
+    words = text.split()
+    whole = " ".join(words)
+    if len(words) <= max_words and len(whole) <= max_chars:
+        return whole
+    words = words[:max_words]
+    while len(" ".join(words)) > max_chars - 2 and len(words) > 1:  # leave room for " …"
+        words.pop()
+    head = " ".join(words)
+    ends = [i for i, w in enumerate(words) if w.endswith((".", "!", "?"))]
+    if ends:
+        return " ".join(words[:ends[-1] + 1]) + " …"
+    return head.rstrip(",;:—-") + "…"
+
+
 class Indicator(BaseModel):
     kind: IndicatorKind
     value: str = Field(min_length=2, max_length=80)
@@ -44,11 +64,10 @@ class Score(BaseModel):
     rationale: str = Field(max_length=200)
     confidence: float = Field(ge=0.0, le=1.0)
 
-    @field_validator("rationale")
+    @field_validator("rationale", mode="before")  # before the max_length check, so long text is cut, not rejected
     @classmethod
     def short_rationale(cls, v: str) -> str:
-        words = v.split()
-        return " ".join(words[:25])
+        return truncate_rationale(v) if isinstance(v, str) else v
 
     @property
     def brands(self) -> list[str]:
