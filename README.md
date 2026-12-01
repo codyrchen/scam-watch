@@ -74,7 +74,7 @@ _Fill in only with measured numbers. State the sample size and polling interval 
 - Held-out test set: n = , precision =  (x/y), recall =  (x/y)
 - Detect→alert latency: median , p90 
 - Post→alert latency: median  (includes the 30–60 s polling interval and source feed lag)
-- Cost per 1,000 posts: 
+- Cost per 1,000 posts:  (from `/healthz` counters `llm_input_tokens` / `llm_output_tokens`, which include retries)
 
 ## Known limits
 

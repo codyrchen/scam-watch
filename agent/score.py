@@ -28,6 +28,8 @@ class AnthropicClient:
         import anthropic
         self.client = anthropic.Anthropic()
         self.model = model
+        self.input_tokens = 0   # running totals, read by the pipeline for cost counters
+        self.output_tokens = 0  # includes thinking tokens (billed as output)
 
     def complete(self, prompt: str, timeout: float) -> str:
         # thinking tokens count toward max_tokens, so leave headroom above the ~150-token JSON;
@@ -37,6 +39,8 @@ class AnthropicClient:
             output_config={"effort": "low"},
             messages=[{"role": "user", "content": prompt}],
         )
+        self.input_tokens += msg.usage.input_tokens
+        self.output_tokens += msg.usage.output_tokens
         if msg.stop_reason == "refusal":
             raise ValueError(f"model declined: {getattr(msg.stop_details, 'category', None)}")
         return "".join(b.text for b in msg.content if b.type == "text")

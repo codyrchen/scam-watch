@@ -229,3 +229,43 @@ def test_slow_tags_poll_every_5_to_10_min(monkeypatch):
         for _ in range(20):
             s.schedule_next(0.0, rng)
             assert (300.0 <= s.next_run <= 600.0) if slow else (30.0 <= s.next_run <= 60.0)
+
+
+# ---- cost counters and discord rate limits
+class TokenClient(FakeClient):
+    def complete(self, prompt, timeout):
+        self.input_tokens = getattr(self, "input_tokens", 0) + 100
+        self.output_tokens = getattr(self, "output_tokens", 0) + 20
+        return super().complete(prompt, timeout)
+
+
+def test_token_counters_include_retries(pipe):
+    pipe.client = TokenClient(["not json", score_json()])
+    pipe.handle(post("1", "goldvault"))
+    n = dict(pipe.conn.execute("SELECT name, n FROM counters").fetchall())
+    assert (n["llm_input_tokens"], n["llm_output_tokens"]) == (200, 40)
+
+
+class Resp:
+    def __init__(self, status, retry_after=None):
+        self.status_code = status
+        self.headers = {}
+        self._json = {"retry_after": retry_after} if retry_after is not None else {}
+
+    def json(self):
+        return self._json
+
+
+def test_discord_waits_on_429_then_sends(monkeypatch):
+    from notify import discord
+    replies = [Resp(429, 0.5), Resp(204)]
+    monkeypatch.setattr(discord.requests, "post", lambda *a, **k: replies.pop(0))
+    waits = []
+    assert discord.send("hi", webhook_url="https://example.invalid/hook", sleep=waits.append)
+    assert waits == [0.5]
+
+
+def test_discord_gives_up_after_retries(monkeypatch):
+    from notify import discord
+    monkeypatch.setattr(discord.requests, "post", lambda *a, **k: Resp(429, 0.1))
+    assert not discord.send("hi", webhook_url="https://example.invalid/hook", sleep=lambda s: None)

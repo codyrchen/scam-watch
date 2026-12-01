@@ -53,13 +53,16 @@ class Pipeline:
         c.commit()
 
         t0 = time.perf_counter()
+        tokens_before = self._tokens()
         try:
             score = score_post(post.text, self.client)
         except ScoringError:
             log.exception("scoring failed for %s/%s", post.source, post.post_id)
             db.bump(c, "scoring_failures")
+            self._bump_tokens(tokens_before)
             c.commit()
             return []
+        self._bump_tokens(tokens_before)
         latency_ms = int((time.perf_counter() - t0) * 1000)
         brands = score.brands
         c.execute("INSERT INTO scores(post_id, threat_type, severity, rationale, confidence, model, scored_at,"
@@ -80,9 +83,21 @@ class Pipeline:
                                        score.threat_type.value, score.severity, score.rationale, post.url,
                                        blocklist=self.blocklist.name if self.blocklist else None,
                                        blocklisted=cand.blocklisted, brands=brands)
-            if self.send(msg):
+            ok = self.send(msg)
+            log.info("alert %s %s sent=%s\n%s", alert_id, cand.reason, ok, msg)
+            if ok:
                 mark_alerted(c, alert_id)
                 db.bump(c, "alerts_sent")
                 sent.append(alert_id)
+            else:
+                db.bump(c, "alerts_send_failed")
         c.commit()
         return sent
+
+    def _tokens(self) -> tuple[int, int]:
+        return getattr(self.client, "input_tokens", 0), getattr(self.client, "output_tokens", 0)
+
+    def _bump_tokens(self, before: tuple[int, int]) -> None:
+        after = self._tokens()
+        db.bump(self.conn, "llm_input_tokens", after[0] - before[0])
+        db.bump(self.conn, "llm_output_tokens", after[1] - before[1])

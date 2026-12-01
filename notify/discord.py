@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import time
 
 import requests
 
@@ -24,10 +25,22 @@ def format_alert(reason: str, kind: str, value: str, cluster_size: int,
             + f"\n{url}\n_Human review required before any action._")
 
 
-def send(content: str, webhook_url: str | None = None, timeout: float = 10.0) -> bool:
+def _retry_after(r: requests.Response) -> float:
+    try:
+        return float(r.json().get("retry_after", 1.0))
+    except ValueError:
+        return float(r.headers.get("Retry-After", 1.0))
+
+
+def send(content: str, webhook_url: str | None = None, timeout: float = 10.0,
+         retries: int = 2, sleep=time.sleep) -> bool:
     url = webhook_url or os.getenv("DISCORD_WEBHOOK_URL")
     if not url:
         print("[discord disabled]", content)
         return True
-    r = requests.post(url, json={"content": content[:1900]}, timeout=timeout)
-    return r.status_code in (200, 204)
+    for attempt in range(retries + 1):
+        r = requests.post(url, json={"content": content[:1900]}, timeout=timeout)
+        if r.status_code != 429 or attempt == retries:
+            return r.status_code in (200, 204)
+        sleep(min(_retry_after(r), 10.0))  # Discord rate limit: wait as told, briefly
+    return False
