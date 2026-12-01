@@ -16,12 +16,13 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable
 
-from watcher.sources import Post, RateLimited, telegram_preview
+from watcher.sources import Post, RateLimited, mastodon_tag, telegram_preview
 
 log = logging.getLogger("poller")
 
 # Only public channels whose whole purpose is scam warnings. Fill in after checking each one.
 TELEGRAM_CHANNELS: list[str] = [c for c in os.getenv("TELEGRAM_CHANNELS", "").split(",") if c]
+MASTODON_TAGS: list[str] = [t for t in os.getenv("MASTODON_TAGS", "scam").split(",") if t]
 
 
 @dataclass
@@ -45,7 +46,9 @@ class SourceSchedule:
 
 
 def build_schedules() -> list[SourceSchedule]:
-    return [SourceSchedule(f"telegram:{ch}", lambda ch=ch: telegram_preview(ch)) for ch in TELEGRAM_CHANNELS]
+    s = [SourceSchedule(f"mastodon:{t}", lambda t=t: mastodon_tag(t)) for t in MASTODON_TAGS]
+    s += [SourceSchedule(f"telegram:{ch}", lambda ch=ch: telegram_preview(ch)) for ch in TELEGRAM_CHANNELS]
+    return s
 
 
 def run_once(schedules: list[SourceSchedule], handle: Callable[[Post], None], now: float | None = None) -> int:

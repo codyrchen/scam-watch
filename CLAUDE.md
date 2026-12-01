@@ -3,7 +3,7 @@
 See README.md for architecture. These rules are non-negotiable.
 
 ## Safety and data rules
-- **Public data only.** Public Telegram web previews (`t.me/s/<channel>`). Nothing behind a login.
+- **Public data only.** The anonymous Mastodon tag timeline on mastodon.social and public Telegram web previews (`t.me/s/<channel>`). Nothing behind a login; don't add Mastodon servers that require auth (infosec.exchange does).
 - **No Reddit.** Reddit RSS was shut down 2026-11-13 and its public API is closing. The Reddit parser in `watcher/sources.py` is unused; don't wire it back in, and never try old.reddit.com or scraping HTML pages.
 - **No logins or accounts.** Never create, use, or sign in to any account on any source. Never join groups or channels.
 - **Never post or reply anywhere.** No posting, replying, commenting, DMing, voting, or impersonating anyone. The only outbound message is the Discord alert webhook to the operator.

@@ -1,6 +1,7 @@
+import json
 from pathlib import Path
 
-from watcher.sources import EXCERPT_CHARS, parse_reddit_rss, parse_telegram_preview
+from watcher.sources import EXCERPT_CHARS, parse_mastodon_tag, parse_reddit_rss, parse_telegram_preview
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -30,3 +31,42 @@ def test_excerpt_is_truncated():
             f"<div class='tgme_widget_message_text'>{'a ' * 2000}</div>"
             "<time datetime='2026-01-01T00:00:00+00:00'></time></div>")
     assert len(parse_telegram_preview(long, "ch")[0].excerpt) <= EXCERPT_CHARS
+
+
+# Real mastodon.social #scam response (2026-12-01), trimmed to 4 statuses with account
+# names, mention handles and profile ids replaced by "redacted".
+def test_mastodon_real_fixture_parses():
+    posts = parse_mastodon_tag((FIX / "mastodon_tag_scam.json").read_text(), "scam")
+    assert [p.post_id for p in posts] == ["117713142816205126", "117713064117362904",
+                                         "117712312750676928", "117712286357975059"]
+    p = posts[0]
+    assert p.source == "mastodon:scam"
+    assert p.posted_at.isoformat() == "2026-12-01T21:20:16.177000+00:00"
+    assert "x-appsystem[.]pro" in p.excerpt
+    assert "https://phishdestroy.io/domain/x-appsystem.pro/" in p.excerpt  # split link spans rejoined
+    assert "#AntiPhishing" in p.excerpt and "# AntiPhishing" not in p.excerpt
+    assert posts[1].url == "https://infosec.exchange/@redacted/117713063986743078"  # origin link kept intact
+    assert all(len(p.excerpt) <= EXCERPT_CHARS for p in posts)
+
+
+def test_mastodon_mentions_become_handle_placeholder():
+    p = parse_mastodon_tag((FIX / "mastodon_tag_scam.json").read_text(), "scam")[3]
+    assert "[handle]" in p.excerpt
+    assert "redacted.example" not in p.excerpt and "@" not in p.excerpt
+
+
+def status(**kw):
+    base = {"id": "1", "created_at": "2026-12-01T00:00:00.000Z", "url": "https://mastodon.social/@x/1",
+            "visibility": "public", "reblog": None, "spoiler_text": "", "content": "<p>hello</p>"}
+    return {**base, **kw}
+
+
+def test_mastodon_skips_reblogs_nonpublic_and_media_only():
+    data = [status(id="1"), status(id="2", reblog={"id": "9"}), status(id="3", visibility="unlisted"),
+            status(id="4", content="")]
+    assert [p.post_id for p in parse_mastodon_tag(json.dumps(data), "scam")] == ["1"]
+
+
+def test_mastodon_cw_becomes_title():
+    p = parse_mastodon_tag(json.dumps([status(spoiler_text="crypto scam")]), "scam")[0]
+    assert p.title == "crypto scam" and p.excerpt == "hello"

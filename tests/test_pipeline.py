@@ -6,6 +6,7 @@ import pytest
 
 from agent.score import FakeClient, ScoringError, score_post
 from pipeline import Pipeline
+from notify.discord import format_alert
 from redact import redact
 from store import db
 from store.dedupe import hamming, simhash
@@ -107,6 +108,13 @@ def test_redact():
     assert "0x123456…" in out
 
 
+def test_alert_keeps_link_intact_but_redacts_text():
+    msg = format_alert("new_indicator", "domain", "goldvault-trade.io", 1, "crypto_investment_fraud", 4,
+                       "victim @someone_real was told to pay", "https://infosec.exchange/@reporter/123")
+    assert "https://infosec.exchange/@reporter/123" in msg
+    assert "someone_real" not in msg
+
+
 # ---- poller
 def test_poller_backs_off_on_429():
     def boom():
@@ -126,6 +134,7 @@ def test_poller_jitter_in_range():
 
 
 def test_no_reddit_sources(monkeypatch):
+    monkeypatch.setattr("watcher.poller.MASTODON_TAGS", ["scam"])
     monkeypatch.setattr("watcher.poller.TELEGRAM_CHANNELS", ["examplewarnings"])
     names = [s.name for s in build_schedules()]
-    assert names == ["telegram:examplewarnings"]
+    assert names == ["mastodon:scam", "telegram:examplewarnings"]

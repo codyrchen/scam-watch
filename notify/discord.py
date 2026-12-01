@@ -12,8 +12,9 @@ def format_alert(reason: str, kind: str, value: str, cluster_size: int,
                  threat_type: str, severity: int, rationale: str, url: str) -> str:
     head = (f"🆕 New {kind}: `{value}`" if reason == "new_indicator"
             else f"📈 Campaign: `{value}` ({kind}) in {cluster_size} separate posts")
-    return redact(f"{head}\n{threat_type} · sev {severity} · {rationale}\n{url}\n"
-                  f"_Human review required before any action._")
+    # redact the text only; the post link stays intact so a reviewer can open it
+    return (redact(f"{head}\n{threat_type} · sev {severity} · {rationale}")
+            + f"\n{url}\n_Human review required before any action._")
 
 
 def send(content: str, webhook_url: str | None = None, timeout: float = 10.0) -> bool:

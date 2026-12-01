@@ -1,4 +1,5 @@
-"""Public sources only: Telegram web previews (t.me/s/<channel>).
+"""Public sources only: Telegram web previews (t.me/s/<channel>) and the anonymous
+Mastodon hashtag timeline on mastodon.social.
 
 The Reddit RSS parser below is UNUSED: Reddit shut down RSS on 2026-11-13 and is
 closing its public API. It is kept for reference only and is not wired into the poller.
@@ -10,6 +11,7 @@ is the only place that touches the network.
 from __future__ import annotations
 
 import html
+import json
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
@@ -29,7 +31,7 @@ class RateLimited(Exception):
 
 @dataclass(frozen=True)
 class Post:
-    source: str          # e.g. "telegram:somechannel"
+    source: str          # e.g. "telegram:somechannel" or "mastodon:scam"
     post_id: str         # stable id from the source
     url: str
     posted_at: datetime  # UTC
@@ -120,3 +122,48 @@ def parse_telegram_preview(html_text: str, channel: str) -> list[Post]:
 
 def telegram_preview(channel: str) -> list[Post]:
     return parse_telegram_preview(fetch(telegram_preview_url(channel)), channel)
+
+
+# ------------------------------------------------- Mastodon hashtag timeline
+# Anonymous access only. infosec.exchange requires auth for this endpoint (422);
+# mastodon.social allows it. Don't add servers without checking their policy first.
+MASTODON_INSTANCE = "mastodon.social"
+
+
+def mastodon_tag_url(tag: str, instance: str = MASTODON_INSTANCE) -> str:
+    return f"https://{instance}/api/v1/timelines/tag/{tag}"
+
+
+def _mastodon_text(content_html: str) -> str:
+    soup = BeautifulSoup(content_html, "html.parser")
+    for a in soup.select("a.u-url.mention, span.h-card"):
+        a.replace_with("[handle]")  # account names never reach the excerpt
+    for br in soup.find_all("br"):
+        br.replace_with(" ")
+    for p in soup.find_all("p"):
+        p.append(" ")
+    # "" joins the split spans Mastodon uses inside links and hashtags
+    return soup.get_text("")
+
+
+def parse_mastodon_tag(json_text: str, tag: str) -> list[Post]:
+    posts = []
+    for status in json.loads(json_text):
+        if status.get("reblog") or status.get("visibility") != "public":
+            continue
+        text = _clean(_mastodon_text(status.get("content", "")))
+        if not text:
+            continue  # media-only posts
+        posts.append(Post(
+            source=f"mastodon:{tag}",
+            post_id=status["id"],
+            url=status.get("url") or status.get("uri", ""),  # kept intact; only text is redacted
+            posted_at=_parse_dt(status["created_at"]),
+            title=_clean(status.get("spoiler_text", "")),
+            excerpt=text,
+        ))
+    return posts
+
+
+def mastodon_tag(tag: str) -> list[Post]:
+    return parse_mastodon_tag(fetch(mastodon_tag_url(tag)), tag)
