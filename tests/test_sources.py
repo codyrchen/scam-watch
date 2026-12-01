@@ -47,6 +47,7 @@ def test_mastodon_real_fixture_parses():
     assert "#AntiPhishing" in p.excerpt and "# AntiPhishing" not in p.excerpt
     assert posts[1].url == "https://infosec.exchange/@redacted/117713063986743078"  # origin link kept intact
     assert all(len(p.excerpt) <= EXCERPT_CHARS for p in posts)
+    assert [p.is_bot for p in posts] == [True, True, False, False]  # account.bot from the real response
 
 
 def test_mastodon_mentions_become_handle_placeholder():
@@ -70,3 +71,4 @@ def test_mastodon_skips_reblogs_nonpublic_and_media_only():
 def test_mastodon_cw_becomes_title():
     p = parse_mastodon_tag(json.dumps([status(spoiler_text="crypto scam")]), "scam")[0]
     assert p.title == "crypto scam" and p.excerpt == "hello"
+    assert p.is_bot is False  # no account info -> not a bot

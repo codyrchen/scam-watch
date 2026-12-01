@@ -6,7 +6,7 @@ Weekend build modeled on the publicly described pattern of human-supervised, mod
 
 ## Scope and safety rules
 
-- **Public data only.** The anonymous Mastodon hashtag timeline on mastodon.social (`/api/v1/timelines/tag/<tag>`, default `#scam`) and public Telegram channel web previews (`t.me/s/<channel>`). No logins, no accounts, no joining groups. (infosec.exchange requires auth for the tag timeline, so it isn't used.)
+- **Public data only.** The anonymous Mastodon hashtag timeline on mastodon.social (`/api/v1/timelines/tag/<tag>`, default `#scam #phishing #pigbutchering #cryptoscam #fraud`) and public Telegram channel web previews (`t.me/s/<channel>`). No logins, no accounts, no joining groups. (infosec.exchange requires auth for the tag timeline, so it isn't used.)
 - **No Reddit.** Reddit shut down RSS on 2026-11-13 and is closing its public API, so it is not a source. Don't work around this with old.reddit.com or HTML scraping.
 - **No personas, no posting.** Never posts, replies, DMs, or impersonates anyone.
 - **Polite fetching.** Custom User-Agent, one request per source every 30–60 s with jitter, 15-minute backoff on HTTP 429.
@@ -77,7 +77,7 @@ _Fill in only with measured numbers. State the sample size and polling interval 
 
 ## Known limits
 
-- The Mastodon tag timeline only shows posts federated to mastodon.social, and many #scam posts are automated phishing-feed bots.
+- The Mastodon tag timeline only shows posts federated to mastodon.social, and many #scam / #phishing posts are automated phishing-feed bots. Bot accounts (`account.bot`) are scored and can raise new-indicator alerts but never count toward campaigns.
 - Telegram previews can lag behind the live site, so post→alert time is bounded by the source, not the agent.
 - The near-duplicate check is a linear scan over recent posts. That's fine at demo scale but would need LSH buckets for more volume.
 - Blocklist enrichment uses OpenPhish's free feed only (a few hundred URLs, updated about twice a day), so "not listed" is weak evidence. URLhaus exports need an abuse.ch Auth-Key since 2026-10-21, which requires an account, so URLhaus isn't used.

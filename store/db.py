@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS posts (
     excerpt     TEXT,              -- short excerpt only; purged after 7 days
     simhash     INTEGER NOT NULL,
     near_dup_of INTEGER REFERENCES posts(id),
+    is_bot      INTEGER NOT NULL DEFAULT 0,  -- automated account; never counts toward campaigns
     UNIQUE (source, post_id)
 );
 CREATE TABLE IF NOT EXISTS scores (
@@ -62,9 +63,11 @@ def connect(path: str = "scamwatch.db") -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA busy_timeout=5000")
     conn.executescript(SCHEMA)
-    cols = {r[1] for r in conn.execute("PRAGMA table_info(alerts)")}
-    if "blocklisted" not in cols:  # databases created before blocklist enrichment
-        conn.execute("ALTER TABLE alerts ADD COLUMN blocklisted INTEGER")
+    # columns added after the first release
+    for table, col, decl in (("alerts", "blocklisted", "INTEGER"),
+                             ("posts", "is_bot", "INTEGER NOT NULL DEFAULT 0")):
+        if col not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
     return conn
 
 

@@ -15,7 +15,8 @@
       "username": "redacted",
       "acct": "redacted",
       "display_name": "redacted",
-      "url": "https://mastodon.social/@redacted"
+      "url": "https://mastodon.social/@redacted",
+      "bot": true
     },
     "mentions": [],
     "media_attachments": [
@@ -63,7 +64,8 @@
       "username": "redacted",
       "acct": "redacted@infosec.exchange",
       "display_name": "redacted",
-      "url": "https://infosec.exchange/@redacted"
+      "url": "https://infosec.exchange/@redacted",
+      "bot": true
     },
     "mentions": [],
     "media_attachments": [
@@ -105,7 +107,8 @@
       "username": "redacted",
       "acct": "redacted@tooting.ch",
       "display_name": "redacted",
-      "url": "https://tooting.ch/@redacted"
+      "url": "https://tooting.ch/@redacted",
+      "bot": false
     },
     "mentions": [],
     "media_attachments": [],
@@ -134,7 +137,8 @@
       "username": "redacted",
       "acct": "redacted@mastodon.world",
       "display_name": "redacted",
-      "url": "https://mastodon.world/@redacted"
+      "url": "https://mastodon.world/@redacted",
+      "bot": false
     },
     "mentions": [
       {

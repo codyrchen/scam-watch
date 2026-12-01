@@ -38,6 +38,7 @@ class Post:
     title: str
     excerpt: str         # truncated text, never the full post
     fetched_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    is_bot: bool = False  # account self-declares as automated (Mastodon account.bot)
 
     @property
     def text(self) -> str:
@@ -161,6 +162,7 @@ def parse_mastodon_tag(json_text: str, tag: str) -> list[Post]:
             posted_at=_parse_dt(status["created_at"]),
             title=_clean(status.get("spoiler_text", "")),
             excerpt=text,
+            is_bot=bool((status.get("account") or {}).get("bot")),
         ))
     return posts
 

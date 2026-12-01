@@ -19,8 +19,9 @@ def score_json(threat="crypto_investment_fraud", sev=4, inds=(("domain", "goldva
                        "confidence": 0.8, "indicators": [{"kind": k, "value": v} for k, v in inds]})
 
 
-def post(pid, text):
-    return Post("telegram:examplewarnings", pid, f"https://t.me/examplewarnings/{pid}", datetime.now(timezone.utc), "", text)
+def post(pid, text, is_bot=False):
+    return Post("telegram:examplewarnings", pid, f"https://t.me/examplewarnings/{pid}", datetime.now(timezone.utc), "",
+                text, is_bot=is_bot)
 
 
 @pytest.fixture
@@ -83,6 +84,31 @@ def test_campaign_alert_after_three_independent_posts(pipe):
     assert reasons == ["new_indicator", "campaign"]
     assert alerts[2]  # campaign fired on the third post
     assert "3 separate posts" in pipe.sent[-1]
+
+
+CAMPAIGN_TEXTS = ["Lost 4k to goldvault after a Hinge match moved me to WhatsApp",
+                  "My uncle was told to buy USDT and send to goldvault, now they want taxes",
+                  "Coworker pushed this trading app goldvault, withdrawals frozen, support asks fees",
+                  "Sister got a text from a wrong number, ended up depositing on goldvault last week"]
+
+
+def test_bot_posts_do_not_count_toward_campaigns(pipe):
+    pipe.client = FakeClient([score_json() for _ in CAMPAIGN_TEXTS])
+    pipe.handle(post("0", CAMPAIGN_TEXTS[0]))
+    pipe.handle(post("1", CAMPAIGN_TEXTS[1], is_bot=True))
+    pipe.handle(post("2", CAMPAIGN_TEXTS[2]))
+    reasons = [r["reason"] for r in pipe.conn.execute("SELECT reason FROM alerts")]
+    assert reasons == ["new_indicator"]  # 3 posts, but only 2 from humans
+    pipe.handle(post("3", CAMPAIGN_TEXTS[3]))
+    r = pipe.conn.execute("SELECT cluster_size FROM alerts WHERE reason='campaign'").fetchone()
+    assert r["cluster_size"] == 3  # 3 human posts; the bot post is not counted
+
+
+def test_bot_post_can_raise_new_indicator(pipe):
+    pipe.client = FakeClient([score_json()])
+    assert len(pipe.handle(post("1", "PHISHING DETECTED goldvault-trade.io", is_bot=True))) == 1
+    assert pipe.conn.execute("SELECT is_bot FROM posts").fetchone()[0] == 1
+    assert pipe.conn.execute("SELECT COUNT(*) FROM scores").fetchone()[0] == 1  # still scored
 
 
 def test_low_severity_or_not_threat_never_alerts(pipe):

@@ -38,10 +38,10 @@ class Pipeline:
         h = simhash(post.text)
         near = find_near_dup(c, h)
         cur = c.execute(
-            "INSERT OR IGNORE INTO posts(source, post_id, url, posted_at, detected_at, excerpt, simhash, near_dup_of)"
-            " VALUES (?,?,?,?,?,?,?,?)",
+            "INSERT OR IGNORE INTO posts(source, post_id, url, posted_at, detected_at, excerpt, simhash, near_dup_of,"
+            " is_bot) VALUES (?,?,?,?,?,?,?,?,?)",
             (post.source, post.post_id, post.url, post.posted_at.isoformat(), db.now_iso(),
-             post.excerpt, h, near))
+             post.excerpt, h, near, int(post.is_bot)))
         if cur.rowcount == 0:
             db.bump(c, "duplicates_blocked")
             c.commit()

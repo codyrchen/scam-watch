@@ -110,3 +110,16 @@ def test_old_database_gets_blocklisted_column(tmp_path):
     old.close()
     cols = {r[1] for r in db.connect(str(path)).execute("PRAGMA table_info(alerts)")}
     assert "blocklisted" in cols
+
+
+def test_old_database_gets_is_bot_column(tmp_path):
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE posts (id INTEGER PRIMARY KEY, source TEXT NOT NULL, post_id TEXT NOT NULL, "
+                "url TEXT NOT NULL, posted_at TEXT NOT NULL, detected_at TEXT NOT NULL, excerpt TEXT, "
+                "simhash INTEGER NOT NULL, near_dup_of INTEGER, UNIQUE (source, post_id))")
+    old.execute("INSERT INTO posts VALUES (1,'s','1','u','t','t','x',0,NULL)")
+    old.commit()
+    old.close()
+    conn = db.connect(str(path))
+    assert conn.execute("SELECT is_bot FROM posts").fetchone()[0] == 0  # existing rows default to human

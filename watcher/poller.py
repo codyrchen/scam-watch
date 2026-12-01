@@ -22,7 +22,7 @@ log = logging.getLogger("poller")
 
 # Only public channels whose whole purpose is scam warnings. Fill in after checking each one.
 TELEGRAM_CHANNELS: list[str] = [c for c in os.getenv("TELEGRAM_CHANNELS", "").split(",") if c]
-MASTODON_TAGS: list[str] = [t for t in os.getenv("MASTODON_TAGS", "scam").split(",") if t]
+MASTODON_TAGS: list[str] = [t for t in os.getenv("MASTODON_TAGS", "scam,phishing,pigbutchering,cryptoscam,fraud").split(",") if t]
 
 
 @dataclass
