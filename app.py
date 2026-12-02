@@ -20,7 +20,8 @@ from store import db
 
 load_dotenv()  # .env in the working directory; real env vars win
 app = Flask(__name__)
-DB_PATH = os.path.abspath(os.getenv("DB_PATH", "scamwatch.db"))
+DB_PATH = os.getenv("DB_PATH", "scamwatch.db")
+DB_PATH = DB_PATH if DB_PATH == ":memory:" else os.path.abspath(DB_PATH)
 conn = db.connect(DB_PATH)
 logging.getLogger("gunicorn.error").info("dashboard reading db=%s", DB_PATH)
 
