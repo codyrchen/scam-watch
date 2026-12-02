@@ -33,3 +33,7 @@ def test_no_password_configured_means_closed(monkeypatch):
     c = dashboard.app.test_client()
     assert c.get("/", headers=basic("")).status_code == 503
     assert c.get("/healthz").status_code == 200
+
+
+def test_healthz_shows_db_path(client):
+    assert client.get("/healthz").get_json()["db"] == dashboard.DB_PATH

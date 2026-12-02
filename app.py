@@ -7,6 +7,7 @@ platform health check and only returns counters.
 from __future__ import annotations
 
 import hmac
+import logging
 import os
 from datetime import datetime
 
@@ -19,7 +20,9 @@ from store import db
 
 load_dotenv()  # .env in the working directory; real env vars win
 app = Flask(__name__)
-conn = db.connect(os.getenv("DB_PATH", "scamwatch.db"))
+DB_PATH = os.path.abspath(os.getenv("DB_PATH", "scamwatch.db"))
+conn = db.connect(DB_PATH)
+logging.getLogger("gunicorn.error").info("dashboard reading db=%s", DB_PATH)
 
 PAGE = """<!doctype html><title>scam-watch</title>
 <style>body{font:14px system-ui;margin:2rem;max-width:1100px}table{border-collapse:collapse;width:100%}
@@ -91,7 +94,7 @@ def alerts():
 @app.get("/healthz")
 def healthz():
     counters = {r["name"]: r["n"] for r in conn.execute("SELECT name, n FROM counters")}
-    return jsonify(ok=True, counters=counters)
+    return jsonify(ok=True, db=DB_PATH, counters=counters)  # db: must match the poller's startup log
 
 
 if __name__ == "__main__":

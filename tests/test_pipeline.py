@@ -348,3 +348,16 @@ def test_failed_first_poll_does_not_end_warm_start():
     s = SourceSchedule("mastodon:scam", boom)
     run_once([s], lambda p, **kw: None, now=0.0, started_at=datetime.now(timezone.utc))
     assert not s.warmed
+
+
+def test_poller_counts_every_poll_outcome():
+    seen = []
+
+    def boom():
+        raise RuntimeError("403 from a datacenter IP")
+
+    def limited():
+        raise RateLimited("x")
+    schedules = [SourceSchedule("ok", lambda: []), SourceSchedule("down", boom), SourceSchedule("429", limited)]
+    run_once(schedules, lambda p, **kw: None, now=0.0, count=seen.append)
+    assert sorted(seen) == ["fetch_failures", "polls_ok", "rate_limited"]

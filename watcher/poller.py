@@ -66,13 +66,15 @@ def build_schedules() -> list[SourceSchedule]:
 
 
 def run_once(schedules: list[SourceSchedule], handle: Callable[..., object], now: float | None = None,
-             started_at: datetime | None = None) -> int:
+             started_at: datetime | None = None, count: Callable[[str], None] = lambda name: None) -> int:
     """Fetch every due source once; returns number of posts handed to `handle`.
 
     Warm start: until a source's first successful poll, posts published before `started_at`
-    are handed over with backfill=True (scored and recorded, never alerted)."""
+    are handed over with backfill=True (scored and recorded, never alerted).
+    `count` is called with polls_ok / fetch_failures / rate_limited so /healthz shows the poller
+    is alive even when every fetch fails."""
     now = time.monotonic() if now is None else now
-    count = 0
+    n = 0
     for sch in schedules:
         if not sch.due(now):
             continue
@@ -80,15 +82,20 @@ def run_once(schedules: list[SourceSchedule], handle: Callable[..., object], now
             for post in sch.fetch():
                 backfill = started_at is not None and not sch.warmed and post.posted_at < started_at
                 handle(post, backfill=backfill)
-                count += 1
+                n += 1
+            if not sch.warmed:
+                log.info("first poll of %s ok", sch.name)
             sch.warmed = True
+            count("polls_ok")
         except RateLimited:
             log.warning("429 from %s, backing off %ss", sch.name, sch.backoff_seconds)
             sch.rate_limited(now)
+            count("rate_limited")
         except Exception:  # keep the loop alive; one bad source shouldn't kill the rest
             log.exception("fetch failed for %s", sch.name)
+            count("fetch_failures")
         sch.schedule_next(now)
-    return count
+    return n
 
 
 def load_replay(path: str) -> Post:
@@ -122,10 +129,19 @@ def main() -> None:
         return
 
     schedules = build_schedules()
+    db_path = os.path.abspath(os.getenv("DB_PATH", "scamwatch.db"))
+    log.info("poller started: pid=%d db=%s llm=%s/%s sources=%s", os.getpid(), db_path,
+             os.getenv("LLM_PROVIDER", "fake"), pipe.model_name, ",".join(s.name for s in schedules) or "NONE")
+
+    def count(name: str) -> None:
+        db.bump(pipe.conn, name)
+        pipe.conn.commit()
+
+    count("poller_starts")  # visible in /healthz right away if the dashboard reads the same DB
     started_at = datetime.now(timezone.utc)
     next_purge = 0.0
     while True:
-        run_once(schedules, pipe.handle, started_at=started_at)
+        run_once(schedules, pipe.handle, started_at=started_at, count=count)
         if time.monotonic() >= next_purge:  # excerpts are kept 7 days at most
             purged = db.purge_old_excerpts(pipe.conn)
             if purged:
