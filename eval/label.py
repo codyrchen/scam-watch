@@ -139,7 +139,7 @@ def index():
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", default="tune", choices=["tune", "test", "all"])
+    ap.add_argument("--split", default="tune", help="tune, test, test2..., or all")
     ap.add_argument("--port", type=int, default=5001)
     args = ap.parse_args()
     app.config["SPLIT"] = args.split

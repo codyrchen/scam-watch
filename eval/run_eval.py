@@ -58,7 +58,7 @@ def main():
     from dotenv import load_dotenv
     load_dotenv()
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", default="test", choices=["tune", "test"])
+    ap.add_argument("--split", default="test", help="tune | test | test2 ...")
     ap.add_argument("--csv", default=str(Path(__file__).parent / "labeled.csv"))
     ap.add_argument("--db")
     ap.add_argument("--offline", action="store_true",
