@@ -15,7 +15,26 @@ _PATTERNS = [
 ]
 
 
-def redact(text: str) -> str:
-    for pat, repl in _PATTERNS:
+# A link's host and path keep their digits: article ids and tracking paths aren't phone numbers.
+# Everything else still applies there (emails, handles like /@user/, wallets), and the query and
+# fragment get full redaction: phishing links often carry the victim's number or email (?v=...).
+_URL = re.compile(r"\b(?:https?|hxxps?)(?:://|\[:\]//)\S+", re.I)
+_PHONE = _PATTERNS[-1]
+
+
+def _redact_plain(text: str, patterns=_PATTERNS) -> str:
+    for pat, repl in patterns:
         text = pat.sub(repl, text)
     return text
+
+
+def redact(text: str) -> str:
+    out, last = [], 0
+    for m in _URL.finditer(text):
+        out.append(_redact_plain(text[last:m.start()]))
+        url = m.group(0)
+        cut = min((i for i in (url.find("?"), url.find("#")) if i != -1), default=len(url))
+        out.append(_redact_plain(url[:cut], [p for p in _PATTERNS if p is not _PHONE]) + _redact_plain(url[cut:]))
+        last = m.end()
+    out.append(_redact_plain(text[last:]))
+    return "".join(out)

@@ -38,9 +38,16 @@ SHARED_HOSTING = frozenset({
     "workers.dev", "netlify.app", "github.io", "firebaseapp.com", "web.app", "bolt.host", "wixsite.com",
     "herokuapp.com", "glitch.me", "000webhostapp.com", "ngrok-free.app", "onrender.com", "webflow.io",
     "framer.app", "godaddysites.com", "square.site", "r2.dev", "azurewebsites.net", "appspot.com",
+    "framer.media", "framer.website", "start.page", "wordpress.com", "carrd.co", "gitbook.io",
 })
 # Platforms where the tenant is a path, not a subdomain: keep host + path (sites.google.com/view/x).
-PATH_HOSTED = frozenset({"sites.google.com"})
+# Includes Google Docs/Drive/Forms, user-content platforms and URL shorteners: there the path is
+# the specific page or link, and the bare host would lump every report into one fake "campaign".
+PATH_HOSTED = frozenset({
+    "sites.google.com", "docs.google.com", "drive.google.com", "forms.gle", "powr.io", "5mp.eu",
+    "urlz.li", "bit.ly", "tinyurl.com", "t.co", "is.gd", "cutt.ly", "rebrand.ly", "shorturl.at", "t.ly",
+})
+MAX_INDICATOR_CHARS = 80
 
 # hxxp://evil[.]com -> http://evil.com, as security feeds write links so they aren't clickable
 _DEFANG = (("[.]", "."), ("(.)", "."), ("{.}", "."), ("[dot]", "."), ("(dot)", "."), ("[:]", ":"),
@@ -56,19 +63,19 @@ def shared_platform(host: str) -> str | None:
 def normalize_domain(v: str) -> str:
     """Refang, strip scheme/www/port/path, and validate. Raises ValueError for values that
     aren't a usable indicator: wildcards, junk, or a bare shared-hosting platform."""
-    v = v.strip().lower()
+    v = v.strip()
     for old, new in _DEFANG:
-        v = v.replace(old, new)
-    v = re.sub(r"^[a-z]+://", "", v).removeprefix("www.")
-    host, _, path = v.partition("/")
-    host = host.split(":")[0].rstrip(".")
+        v = re.sub(re.escape(old), new, v, flags=re.I)
+    v = re.sub(r"^[a-z]+://", "", v, flags=re.I)
+    host, _, path = v.partition("/")  # path keeps its case: doc ids and short links are case-sensitive
+    host = host.lower().removeprefix("www.").split(":")[0].rstrip(".")
     path = re.split(r"[?#]", path)[0].strip("/")
     if not _HOSTNAME.match(host):
         raise ValueError(f"not a hostname: {host!r}")
     if host in PATH_HOSTED:
         if not path:
             raise ValueError(f"bare shared-hosting domain {host!r}; the tenant path is the indicator")
-        return f"{host}/{path}"
+        return f"{host}/{path}"[:MAX_INDICATOR_CHARS]  # long doc ids: the prefix is still unique
     if host in SHARED_HOSTING:
         raise ValueError(f"bare shared-hosting domain {host!r}; the tenant subdomain is the indicator")
     return host
@@ -95,7 +102,7 @@ def truncate_rationale(text: str, max_words: int = RATIONALE_WORDS, max_chars: i
 
 class Indicator(BaseModel):
     kind: IndicatorKind
-    value: str = Field(min_length=2, max_length=80)
+    value: str = Field(min_length=2, max_length=MAX_INDICATOR_CHARS)
 
     @field_validator("value", mode="before")  # before the length checks, so "X" can become "x (twitter)"
     @classmethod
