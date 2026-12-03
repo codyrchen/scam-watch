@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
+from agent.schema import IndicatorKind
 from agent.score import LLMClient, ScoringError, client_from_env, score_post
 from enrich.blocklist import Blocklist
 from notify import discord
@@ -68,10 +69,13 @@ class Pipeline:
         self._bump_tokens(tokens_before)
         latency_ms = int((time.perf_counter() - t0) * 1000)
         brands = score.brands
+        inds = "; ".join(f"{i.kind.value}:{i.value}" for i in score.indicators
+                         if i.kind != IndicatorKind.impersonated_brand)
         c.execute("INSERT INTO scores(post_id, threat_type, severity, rationale, confidence, model, scored_at,"
-                  " latency_ms, brands) VALUES (?,?,?,?,?,?,?,?,?)",
+                  " latency_ms, brands, indicators) VALUES (?,?,?,?,?,?,?,?,?,?)",
                   (row_id, score.threat_type.value, score.severity, score.rationale,
-                   score.confidence, self.model_name, db.now_iso(), latency_ms, ", ".join(brands) or None))
+                   score.confidence, self.model_name, db.now_iso(), latency_ms, ", ".join(brands) or None,
+                   inds or None))
 
         candidates = record_and_check(c, row_id, score, is_near_dup=near is not None)  # records sightings
         if backfill:

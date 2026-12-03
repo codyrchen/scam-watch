@@ -10,7 +10,7 @@ See README.md for architecture. These rules are non-negotiable.
 - **Never post or reply anywhere.** No posting, replying, commenting, DMing, voting, or impersonating anyone. The only outbound message is the Discord alert webhook to the operator.
 - **Store only short excerpts.** At most `EXCERPT_CHARS` (500) characters per post; never store full post bodies. Keep the 7-day excerpt purge working.
 - **Redact personal info.** Usernames, handles, emails, and phone numbers are redacted (`redact.py`); wallet addresses are cut to an 8-char prefix. This applies to test fixtures too: scrub real usernames before committing saved feeds.
-- **Dashboard is password-protected** (`DASHBOARD_PASSWORD`); keep `/` and `/alerts` behind it. Only `/healthz` (counters, no post data) may be open.
+- **Dashboard is password-protected** (`DASHBOARD_PASSWORD`); keep `/`, `/alerts` and `/export.csv` behind it. Only `/healthz` (counters, no post data) may be open.
 - **Never commit `.env`** or any API key, webhook URL, or other secret. Only `.env.example` (with empty values) is committed.
 - **Keep tests passing.** Run `.venv/bin/pytest -q` after every change; don't finish with failing tests.
 

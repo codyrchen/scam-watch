@@ -1,4 +1,4 @@
-"""Read-only dashboard: / (recent posts), /alerts, /healthz.
+"""Read-only dashboard: / (recent posts), /alerts, /export.csv (scored posts for labeling), /healthz.
 
 / and /alerts need HTTP Basic auth with DASHBOARD_PASSWORD (any username); without it set
 they return 503, so a public deploy is never open by accident. /healthz stays open for the
@@ -6,7 +6,9 @@ platform health check and only returns counters.
 """
 from __future__ import annotations
 
+import csv
 import hmac
+import io
 import logging
 import os
 from datetime import datetime
@@ -90,6 +92,33 @@ def alerts():
             f'<a href="{r["url"]}">link</a>'] for r in rows]
     return render_template_string(PAGE, title="Alerts", rows=out,
                                   heads=["Reason", "Kind", "Indicator", "Posts", "Blocklist", "Context", "Detect→alert", "Post→alert", ""])
+
+
+EXPORT_COLUMNS = ["id", "source", "posted_at", "is_bot", "alerted", "alert_reasons", "threat_type", "severity",
+                  "confidence", "rationale", "brands", "indicators", "excerpt"]
+
+
+@app.get("/export.csv")
+def export_csv():
+    """Every scored post, newest first, excerpt redacted, no links or handles (for building eval sets).
+    Indicators come from the score; posts scored before that column existed fall back to sightings,
+    which only cover threats of severity >= 3."""
+    limit = min(int(request.args.get("limit", 1000)), 5000)
+    rows = conn.execute("""SELECT p.id, p.source, p.posted_at, p.is_bot, p.excerpt, s.threat_type, s.severity,
+        s.confidence, s.rationale, s.brands,
+        COALESCE(s.indicators, (SELECT group_concat(kind || ':' || value, '; ') FROM sightings WHERE post_id = p.id))
+            AS indicators,
+        (SELECT group_concat(reason, '; ') FROM alerts WHERE post_id = p.id AND alerted_at IS NOT NULL) AS reasons
+        FROM posts p JOIN scores s ON s.post_id = p.id ORDER BY p.id DESC LIMIT ?""", (limit,)).fetchall()
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(EXPORT_COLUMNS)
+    for r in rows:
+        w.writerow([r["id"], r["source"], r["posted_at"], r["is_bot"], int(bool(r["reasons"])), r["reasons"] or "",
+                    r["threat_type"], r["severity"], r["confidence"], redact(r["rationale"] or ""), r["brands"] or "",
+                    r["indicators"] or "", redact(r["excerpt"] or "")])
+    return Response(buf.getvalue(), mimetype="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=scamwatch-export.csv"})
 
 
 @app.get("/healthz")

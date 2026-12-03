@@ -44,7 +44,7 @@ Three timestamps per alert: `posted_at` (source), `detected_at` (ingest), `alert
 | `store/` | SQLite WAL, simhash dedupe, indicator sightings and alert rules |
 | `enrich/blocklist.py` | OpenPhish free feed lookup for domain indicators (cached, refreshed every 6 h) |
 | `notify/discord.py` | webhook alert with link + one-line rationale |
-| `app.py` | dashboard: `/`, `/alerts`, `/healthz` |
+| `app.py` | dashboard: `/`, `/alerts`, `/export.csv` (scored posts, redacted, for labeling), `/healthz` |
 | `eval/run_eval.py` | precision/recall on the held-out split + latency report |
 
 ## Run
@@ -65,7 +65,7 @@ One service runs both processes (`start.sh`: poller in the background, gunicorn 
 
 - Built from the `Dockerfile`; `railway.json` sets the start command (`bash start.sh`, overriding any start command set in the Railway UI), the `/healthz` health check and restart-on-failure. There is no Procfile: Railway would create one service per Procfile entry.
 - Attach a volume mounted at `/data` and set `DB_PATH=/data/scamwatch.db`.
-- Set the variables from `.env` in Railway (never commit them). `DASHBOARD_PASSWORD` is required: without it `/` and `/alerts` return 503. `/healthz` stays open and only returns counters.
+- Set the variables from `.env` in Railway (never commit them). `DASHBOARD_PASSWORD` is required: without it `/`, `/alerts` and `/export.csv` return 503. `/healthz` stays open and only returns counters.
 - The poller purges excerpts older than 7 days every hour.
 
 ## Evaluation
