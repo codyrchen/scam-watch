@@ -15,7 +15,7 @@ Then:  .venv/bin/python eval/label.py --split test2
 from __future__ import annotations
 
 import argparse
-import csv
+import re
 import sys
 import time
 from pathlib import Path
@@ -30,9 +30,23 @@ from watcher.poller import DEFAULT_MASTODON_TAGS  # noqa: E402
 from watcher.sources import EXCERPT_CHARS, fetch, mastodon_tag_url, parse_mastodon_tag  # noqa: E402
 
 
+_SCANNERS = ("urldna.io", "phishdestroy.io", "urlscan.io", "beesint.com", "threadlinqs.com")
+_LINKISH = re.compile(r"(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/[^\s?#]*)?", re.I)
+
+
+def _links(text: str) -> set[str]:
+    """Reported URLs (refanged, no query), minus the scanners' own analysis links."""
+    t = text.replace("[.]", ".").replace("[:]", ":")
+    found = {m.group(0).lower().rstrip("/.") for m in _LINKISH.finditer(t)}
+    return {u for u in found if not any(s in u for s in _SCANNERS)}
+
+
 def select_new(posts, existing_texts: list[str], limit: int) -> tuple[list, dict]:
-    """Pick up to `limit` posts that aren't near-copies of anything seen; newest first."""
+    """Pick up to `limit` posts that aren't near-copies of anything seen; newest first.
+    A post is a copy if its text is near-identical OR it reports a URL already in the set:
+    reworded reposts of the same lure would otherwise leak tuned examples into a test split."""
     seen = [simhash(t) for t in existing_texts]
+    seen_links = set().union(*(_links(t) for t in existing_texts))
     stats = {"duplicate": 0, "prefiltered": 0}
     out, ids = [], set()
     for p in sorted(posts, key=lambda p: p.posted_at, reverse=True):
@@ -40,13 +54,15 @@ def select_new(posts, existing_texts: list[str], limit: int) -> tuple[list, dict
             continue
         text = redact(p.text)[:EXCERPT_CHARS]
         h = simhash(text)
-        if any(hamming(h, s) <= NEAR_DUP_BITS for s in seen):
+        links = _links(text)
+        if any(hamming(h, s) <= NEAR_DUP_BITS for s in seen) or links & seen_links:
             stats["duplicate"] += 1
             continue
         if skip_reason(text):
             stats["prefiltered"] += 1
             continue
         seen.append(h)
+        seen_links |= links
         ids.add(p.post_id)
         out.append((p, text))
         if len(out) >= limit:
