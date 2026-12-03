@@ -66,22 +66,28 @@ def main():
     args = ap.parse_args()
 
     client = None if args.offline else client_from_env()
-    pairs, skipped, unlabeled = [], 0, 0
+    pairs, skipped, unlabeled, misses = [], 0, 0, []
     for row in csv.DictReader(open(args.csv)):
         if row["split"] != args.split:
             continue
         if row["should_alert"] not in ("0", "1"):
             unlabeled += 1
             continue
+        why = ""
         if skip_reason(row["text"]):
             skipped += 1
-            pred = False
+            pred, why = False, f"prefilter:{skip_reason(row['text'])}"
         elif args.offline:
             pred = row["threat_type"] != "not_threat" and int(row["severity"] or 0) >= SEVERITY_MIN
+            why = f"{row['threat_type']} sev {row['severity']}"
         else:
             s = score_post(row["text"], client)
             pred = s.is_threat and s.severity >= SEVERITY_MIN
-        pairs.append((row["should_alert"] == "1", pred))
+            why = f"{s.threat_type.value} sev {s.severity}: {s.rationale}"
+        gold = row["should_alert"] == "1"
+        pairs.append((gold, pred))
+        if gold != pred:
+            misses.append(("FP" if pred else "FN", row["id"], why, " ".join(row["text"].split())[:90]))
     if unlabeled:
         print(f"skipped {unlabeled} unlabeled rows")
     print(f"prefiltered {skipped} rows (counted as no alert)")
@@ -89,6 +95,8 @@ def main():
     print(f"split={args.split}  n={c['n']}  TP={c['tp']} FP={c['fp']} FN={c['fn']} TN={c['tn']}")
     print(f"precision={fmt(c['precision'])} ({c['tp']}/{c['tp'] + c['fp']})  "
           f"recall={fmt(c['recall'])} ({c['tp']}/{c['tp'] + c['fn']})")
+    for kind, rid, why, text in sorted(misses):
+        print(f"  {kind} id={rid}  [{why}]  {text}")
     if args.db:
         print(latency_report(db.connect(args.db)))
 
