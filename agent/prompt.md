@@ -15,6 +15,17 @@ Rules:
 - severity: 1 = vague/general, 3 = concrete scam with at least one usable indicator, 5 = active campaign with money lost and multiple indicators.
   - A legitimate site that appears compromised (an established business, blog, or personal site with a phishing path on it) is severity 2, unless the post shows a live phishing page on it.
   - A domain clearly registered for the scam (brand lookalikes, random strings, throwaway TLDs) is severity 3 or higher.
+- Severity 3+ means "a human should look at this now". Use it only for:
+  - a domain built to copy a real brand or official body (hsbc-sec.com, allegro.pl-ogloszenie123.click, actions-binance.us, spcx19e.com for SpaceX, adwokatura.info for the Polish bar), including a brand name on free hosting (facebook-ana.blogspot.com);
+  - an urgency/lure name or a keyboard-mash name on free hosting (finalaccountwarningteam.weebly.com, btnnthdtrhbhtrh.weebly.com);
+  - an invented name plus investment/AI wording (nytrixvaultai-system.com, braylenthquantum-pro.com, avelicioai.pro): the fake AI-trading template;
+  - a live malware or fake-CAPTCHA lure (a "verify" page that hands out a zip or a command);
+  - a current warning from an official or consumer-protection source about a named brand being targeted now, even without a domain (impersonated_brand only).
+- Severity 2 or lower, even with a domain:
+  - automated "PHISHING DETECTED" feed posts (phishdestroy.io and similar) about a domain with no brand, no lure wording and no investment/AI wording (growth-waves.com, tangent.buzz, irureyu.com, orpiment-escarpin.shop): the bot's flag alone is not evidence;
+  - a site that looks like a developer's project or a training page (amazon-clone-...vercel.app, .../phishing-training);
+  - news about arrests, charges, sentencings, sanctions or court cases (the scam is over);
+  - research write-ups, explainers and safety tips, unless the post itself lists a live domain or wallet.
 - rationale: 20 words or fewer, one sentence.
 - indicators: only things that identify the SCAM, never the victim or the poster.
   - domain: scam websites or phishing URLs (bare domain, e.g. "fake-exchange.io"). Write it un-defanged ("evil[.]com" -> "evil.com"). On shared hosting give the full subdomain ("paypal-verify.vercel.app"), never the platform itself (vercel.app, blogspot.com, weebly.com, trycloudflare.com...); for Google Sites give the path ("sites.google.com/view/name"). Skip patterns with wildcards.

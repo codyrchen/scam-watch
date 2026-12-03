@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
+from agent.prefilter import skip_reason
 from agent.schema import IndicatorKind
 from agent.score import LLMClient, ScoringError, client_from_env, score_post
 from enrich.blocklist import Blocklist
@@ -55,6 +56,11 @@ class Pipeline:
         if near is not None:
             db.bump(c, "near_duplicates")
         c.commit()
+
+        if skip_reason(post.text):  # cheap rules first: no LLM call, no score, no alert
+            db.bump(c, "prefiltered")
+            c.commit()
+            return []
 
         t0 = time.perf_counter()
         tokens_before = self._tokens()

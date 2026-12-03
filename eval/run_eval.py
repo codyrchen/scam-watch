@@ -5,6 +5,9 @@ labeled.csv columns: id,split,text,threat_type,should_alert (+ severity,indicato
   should_alert = 1 if a human would want this post to raise a flag (severity >= 3 threat)
 
 Usage: python -m eval.run_eval --split test [--db scamwatch.db]
+       python -m eval.run_eval --split tune --offline   # no API calls: uses the stored threat_type/severity
+
+Posts the pipeline's prefilter skips count as "no alert", exactly as in production.
 """
 from __future__ import annotations
 
@@ -17,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from agent.prefilter import skip_reason  # noqa: E402
 from agent.score import client_from_env, score_post  # noqa: E402
 from store import db  # noqa: E402
 from store.indicators import SEVERITY_MIN  # noqa: E402
@@ -57,15 +61,30 @@ def main():
     ap.add_argument("--split", default="test", choices=["tune", "test"])
     ap.add_argument("--csv", default=str(Path(__file__).parent / "labeled.csv"))
     ap.add_argument("--db")
+    ap.add_argument("--offline", action="store_true",
+                    help="score from the CSV's stored model output instead of calling the model")
     args = ap.parse_args()
 
-    client = client_from_env()
-    pairs = []
+    client = None if args.offline else client_from_env()
+    pairs, skipped, unlabeled = [], 0, 0
     for row in csv.DictReader(open(args.csv)):
         if row["split"] != args.split:
             continue
-        s = score_post(row["text"], client)
-        pairs.append((row["should_alert"] == "1", s.is_threat and s.severity >= SEVERITY_MIN))
+        if row["should_alert"] not in ("0", "1"):
+            unlabeled += 1
+            continue
+        if skip_reason(row["text"]):
+            skipped += 1
+            pred = False
+        elif args.offline:
+            pred = row["threat_type"] != "not_threat" and int(row["severity"] or 0) >= SEVERITY_MIN
+        else:
+            s = score_post(row["text"], client)
+            pred = s.is_threat and s.severity >= SEVERITY_MIN
+        pairs.append((row["should_alert"] == "1", pred))
+    if unlabeled:
+        print(f"skipped {unlabeled} unlabeled rows")
+    print(f"prefiltered {skipped} rows (counted as no alert)")
     c = confusion(pairs)
     print(f"split={args.split}  n={c['n']}  TP={c['tp']} FP={c['fp']} FN={c['fn']} TN={c['tn']}")
     print(f"precision={fmt(c['precision'])} ({c['tp']}/{c['tp'] + c['fp']})  "

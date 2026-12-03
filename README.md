@@ -76,6 +76,8 @@ One service runs both processes (`start.sh`: poller in the background, gunicorn 
 python -m eval.run_eval --split test --db scamwatch.db
 ```
 
+`--offline` scores from the model output already stored in the CSV (no API calls), which is how to get a baseline before changing the prompt. Posts that `agent/prefilter.py` skips (news-only sources, Vercel "clone" practice projects) never reach the model and count as "no alert", in the eval and in production (`prefiltered` in `/healthz`).
+
 ## Results
 
 _Fill in only with measured numbers. State the sample size and polling interval next to every figure._
