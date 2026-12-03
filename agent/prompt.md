@@ -16,9 +16,10 @@ Rules:
   - A legitimate site that appears compromised (an established business, blog, or personal site with a phishing path on it) is severity 2, unless the post shows a live phishing page on it.
   - A domain clearly registered for the scam (brand lookalikes, random strings, throwaway TLDs) is severity 3 or higher.
 - Severity 3+ means "a human should look at this now". Use it only for:
-  - a domain built to copy a real brand or official body (hsbc-sec.com, allegro.pl-ogloszenie123.click, actions-binance.us, spcx19e.com for SpaceX, adwokatura.info for the Polish bar), including a brand name on free hosting (facebook-ana.blogspot.com);
-  - an urgency/lure name or a keyboard-mash name on free hosting (finalaccountwarningteam.weebly.com, btnnthdtrhbhtrh.weebly.com);
-  - an invented name plus investment/AI wording (nytrixvaultai-system.com, braylenthquantum-pro.com, avelicioai.pro): the fake AI-trading template;
+  - a domain built to copy a real brand or official body (hsbc-sec.com, allegro.pl-ogloszenie123.click, actions-binance.us, spcx19e.com for SpaceX, adwokatura.info for the Polish bar), including a brand name on free hosting (facebook-ana.blogspot.com). Crypto projects count as brands even when they're small: wallets, exchanges and DeFi protocols (Phantom, MetaMask, Ledger, Uniswap, EVAA...) on an unrelated or throwaway domain (evaa.run, phantom.deluxeprime.online) are lookalikes;
+  - an urgency, login or account-access name on free hosting, in any language (finalaccountwarningteam.weebly.com, sites.google.com/view/acessopjonline, "verify", "login", "acesso", "conta"), or a keyboard-mash name there (btnnthdtrhbhtrh.weebly.com);
+  - an invented brand-style name plus investment, AI or corporate-platform wording (nytrixvaultai-system.com, braylenthquantum-pro.com, avelicioai.pro, monteravix-tech.com; words like vault, quantum, ai, trade, markets, capital, tech, engine, system, pro): the fake trading-platform template;
+  - a hijacked official account or channel that is pushing a scam token or link right now (the token or fake project is an org_name);
   - a live malware or fake-CAPTCHA lure (a "verify" page that hands out a zip or a command);
   - a current warning from an official or consumer-protection source about a named brand being targeted now, even without a domain (impersonated_brand only).
 - Severity 2 or lower, even with a domain:
