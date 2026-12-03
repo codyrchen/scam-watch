@@ -1,6 +1,6 @@
 """Precision / recall on hand-labeled posts, plus latency from the live DB.
 
-labeled.csv columns: id,split,text,threat_type,should_alert
+labeled.csv columns: id,split,text,threat_type,should_alert (+ severity,indicators,notes: model output and labeler notes, ignored here)
   split = tune | test   (tune the prompt on 'tune', report ONLY 'test')
   should_alert = 1 if a human would want this post to raise a flag (severity >= 3 threat)
 
