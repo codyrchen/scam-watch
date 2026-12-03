@@ -14,7 +14,7 @@ def format_alert(reason: str, kind: str, value: str, cluster_size: int,
                  blocklist: str | None = None, blocklisted: bool | None = None,
                  brands: list[str] | None = None) -> str:
     head = (f"🆕 New {kind}: `{value}`" if reason == "new_indicator"
-            else f"📈 Campaign: `{value}` ({kind}) in {cluster_size} separate posts")
+            else f"📈 Campaign: `{value}` ({kind}) reported by {cluster_size} separate accounts")
     if kind == "domain" and blocklist:
         head += {True: f"\n🛑 Already on {blocklist}", False: f"\nNot on {blocklist} yet",
                  None: f"\n{blocklist} check unavailable"}[blocklisted]

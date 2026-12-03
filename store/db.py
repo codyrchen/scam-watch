@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS posts (
     simhash     INTEGER NOT NULL,
     near_dup_of INTEGER REFERENCES posts(id),
     is_bot      INTEGER NOT NULL DEFAULT 0,  -- automated account; never counts toward campaigns
+    author_key  TEXT,              -- hash of the account; campaigns count distinct authors
     UNIQUE (source, post_id)
 );
 CREATE TABLE IF NOT EXISTS scores (
@@ -67,7 +68,8 @@ def connect(path: str = "scamwatch.db") -> sqlite3.Connection:
     # columns added after the first release
     for table, col, decl in (("alerts", "blocklisted", "INTEGER"),
                              ("posts", "is_bot", "INTEGER NOT NULL DEFAULT 0"),
-                             ("scores", "brands", "TEXT")):
+                             ("scores", "brands", "TEXT"),
+                             ("posts", "author_key", "TEXT")):
         if col not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
     return conn

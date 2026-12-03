@@ -111,7 +111,7 @@ def test_campaign_alert_after_three_independent_posts(pipe):
     reasons = [r["reason"] for r in pipe.conn.execute("SELECT reason FROM alerts ORDER BY id")]
     assert reasons == ["new_indicator", "campaign"]
     assert alerts[2]  # campaign fired on the third post
-    assert "3 separate posts" in pipe.sent[-1]
+    assert "3 separate accounts" in pipe.sent[-1]
 
 
 CAMPAIGN_TEXTS = ["Lost 4k to goldvault after a Hinge match moved me to WhatsApp",
@@ -361,3 +361,66 @@ def test_poller_counts_every_poll_outcome():
     schedules = [SourceSchedule("ok", lambda: []), SourceSchedule("down", boom), SourceSchedule("429", limited)]
     run_once(schedules, lambda p, **kw: None, now=0.0, count=seen.append)
     assert sorted(seen) == ["fetch_failures", "polls_ok", "rate_limited"]
+
+
+# ---- domain indicators (real values from the 24h Railway run)
+def domains(*values):
+    return [i.value for i in score_post(score_json(inds=[("domain", v) for v in values]),
+                                        FakeClient([score_json(inds=[("domain", v) for v in values])])).indicators]
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("allegro[.]pl-ogloszenie9347235437[.]click", "allegro.pl-ogloszenie9347235437.click"),  # alert 6
+    ("hxxps://evil(.)com/login?x=1", "evil.com"),
+    ("hxxp://phish{.}example[dot]net", "phish.example.net"),
+    ("www.Fake-Exchange.io:8443/", "fake-exchange.io"),
+])
+def test_defanged_domains_are_refanged(raw, expected):
+    assert domains(raw) == [expected]
+
+
+@pytest.mark.parametrize("bare", ["sites.google.com", "vercel.app", "blogspot.com", "weebly.com",
+                                  "trycloudflare.com", "https://github.io/"])
+def test_bare_shared_hosting_domain_is_dropped(bare, caplog):
+    assert domains(bare, "goldvault-trade.io") == ["goldvault-trade.io"]
+    assert "bare shared-hosting domain" in caplog.text
+
+
+@pytest.mark.parametrize("tenant", ["cashapp-liart.vercel.app", "facebook-linkedin.blogspot.com",
+                                    "btnnthdtrhbhtrhcfgtrhchtr.weebly.com",
+                                    "bloomberg-occur-rejected-hearts.trycloudflare.com",
+                                    "sites.google.com/view/acessopjonline"])
+def test_shared_hosting_tenant_is_kept(tenant):
+    assert domains(tenant) == [tenant]
+
+
+@pytest.mark.parametrize("junk", ["amazon-clone-web-*.vercel.app", "not a domain", "localhost", "evil..com"])
+def test_wildcards_and_non_hostnames_are_dropped(junk, caplog):
+    assert domains(junk) == []
+    assert "not a hostname" in caplog.text
+
+
+def test_bare_shared_domain_never_alerts(pipe):
+    pipe.client = FakeClient([score_json(threat="phishing", inds=[("domain", "sites.google.com")])])
+    assert pipe.handle(post("1", "phishing page on google sites")) == []
+
+
+# ---- campaigns count authors (the one campaign in the 24h run was 1 non-bot account x 3 posts)
+def authored(pid, text, author):
+    return Post("mastodon:phishing", pid, f"https://mastodon.social/@x/{pid}", datetime.now(timezone.utc), "",
+                text, author_key=author)
+
+
+def test_one_account_repeating_a_lure_is_not_a_campaign(pipe):
+    pipe.client = FakeClient([score_json() for _ in CAMPAIGN_TEXTS])
+    for i, t in enumerate(CAMPAIGN_TEXTS):
+        pipe.handle(authored(str(i), t, "same-account"))
+    assert [r["reason"] for r in pipe.conn.execute("SELECT reason FROM alerts")] == ["new_indicator"]
+
+
+def test_campaign_counts_distinct_authors(pipe):
+    pipe.client = FakeClient([score_json() for _ in CAMPAIGN_TEXTS])
+    for i, (t, a) in enumerate(zip(CAMPAIGN_TEXTS, ["a", "a", "b", "c"])):
+        pipe.handle(authored(str(i), t, a))
+    r = pipe.conn.execute("SELECT cluster_size, post_id FROM alerts WHERE reason='campaign'").fetchone()
+    assert r["cluster_size"] == 3 and r["post_id"] == 4  # a, b, c: fires on the 4th post, not the 3rd

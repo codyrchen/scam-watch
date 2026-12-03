@@ -2,9 +2,10 @@
 
 Two alert reasons:
 - new_indicator: a domain / org_name never seen before, from a post scored severity >= 3.
-- campaign: the same indicator appears in >= CAMPAIGN_MIN distinct (non-near-duplicate)
-  posts within CAMPAIGN_WINDOW. This is the interesting one: separate victims, same scam.
-  Posts from bot accounts never count: feed bots repost the same indicator on a timer.
+- campaign: the same indicator appears in posts from >= CAMPAIGN_MIN distinct authors
+  (non-near-duplicate) within CAMPAIGN_WINDOW. This is the interesting one: separate victims,
+  same scam. Posts from bot accounts never count: feed bots repost the same indicator on a
+  timer. One account posting the same lure three times is one author, not a campaign.
 
 Platforms (telegram, whatsapp...) are too common to be "new", so they only count
 toward campaigns when combined, never alone.
@@ -56,9 +57,11 @@ def record_and_check(conn: sqlite3.Connection, post_row_id: int, score: Score,
             continue  # a copy-paste of an earlier post is not independent evidence
         if prior == 0:
             out.append(AlertCandidate("new_indicator", ind.kind.value, ind.value, post_row_id, 1))
-        # count distinct, non-near-dup, non-bot posts mentioning this indicator in the window
+        # count distinct authors of non-near-dup, non-bot posts with this indicator in the window
+        # (a post with no known author counts as its own author)
         n = conn.execute(
-            """SELECT COUNT(DISTINCT s.post_id) FROM sightings s JOIN posts p ON p.id = s.post_id
+            """SELECT COUNT(DISTINCT COALESCE(p.author_key, 'post:' || p.id))
+               FROM sightings s JOIN posts p ON p.id = s.post_id
                WHERE s.kind=? AND s.value=? AND s.seen_at >= ? AND p.near_dup_of IS NULL AND p.is_bot = 0""",
             (ind.kind.value, ind.value, since)).fetchone()[0]
         if n >= CAMPAIGN_MIN:

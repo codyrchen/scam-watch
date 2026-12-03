@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from enum import Enum
 
 from pydantic import BaseModel, Field, ValidationError, ValidationInfo, field_validator
@@ -29,6 +30,48 @@ class IndicatorKind(str, Enum):
 PLATFORM_ALIASES = {"x": "x (twitter)", "x.com": "x (twitter)", "twitter": "x (twitter)",
                     "twitter.com": "x (twitter)", "x (twitter)": "x (twitter)"}
 MAX_INDICATORS = 10
+
+# Shared hosting: anyone can get a subdomain here, so the bare platform domain says nothing about a
+# scam; the tenant (foo.vercel.app) is the indicator. Small on purpose: platforms seen in real reports.
+SHARED_HOSTING = frozenset({
+    "vercel.app", "blogspot.com", "weebly.com", "weeblysite.com", "trycloudflare.com", "pages.dev",
+    "workers.dev", "netlify.app", "github.io", "firebaseapp.com", "web.app", "bolt.host", "wixsite.com",
+    "herokuapp.com", "glitch.me", "000webhostapp.com", "ngrok-free.app", "onrender.com", "webflow.io",
+    "framer.app", "godaddysites.com", "square.site", "r2.dev", "azurewebsites.net", "appspot.com",
+})
+# Platforms where the tenant is a path, not a subdomain: keep host + path (sites.google.com/view/x).
+PATH_HOSTED = frozenset({"sites.google.com"})
+
+# hxxp://evil[.]com -> http://evil.com, as security feeds write links so they aren't clickable
+_DEFANG = (("[.]", "."), ("(.)", "."), ("{.}", "."), ("[dot]", "."), ("(dot)", "."), ("[:]", ":"),
+           ("[://]", "://"), ("hxxp", "http"))
+_HOSTNAME = re.compile(r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$")
+
+
+def shared_platform(host: str) -> str | None:
+    """The shared-hosting suffix this host sits on (or is), else None."""
+    return next((s for s in SHARED_HOSTING if host == s or host.endswith("." + s)), None)
+
+
+def normalize_domain(v: str) -> str:
+    """Refang, strip scheme/www/port/path, and validate. Raises ValueError for values that
+    aren't a usable indicator: wildcards, junk, or a bare shared-hosting platform."""
+    v = v.strip().lower()
+    for old, new in _DEFANG:
+        v = v.replace(old, new)
+    v = re.sub(r"^[a-z]+://", "", v).removeprefix("www.")
+    host, _, path = v.partition("/")
+    host = host.split(":")[0].rstrip(".")
+    path = re.split(r"[?#]", path)[0].strip("/")
+    if not _HOSTNAME.match(host):
+        raise ValueError(f"not a hostname: {host!r}")
+    if host in PATH_HOSTED:
+        if not path:
+            raise ValueError(f"bare shared-hosting domain {host!r}; the tenant path is the indicator")
+        return f"{host}/{path}"
+    if host in SHARED_HOSTING:
+        raise ValueError(f"bare shared-hosting domain {host!r}; the tenant subdomain is the indicator")
+    return host
 
 RATIONALE_WORDS = 25
 RATIONALE_CHARS = 200
@@ -62,6 +105,8 @@ class Indicator(BaseModel):
         kind = info.data.get("kind")
         if kind == IndicatorKind.impersonated_brand:
             return v.strip()  # display-only; keep "PayPal" as written
+        if kind == IndicatorKind.domain:
+            return normalize_domain(v)
         v = v.strip().lower()
         for prefix in ("https://", "http://", "www."):
             v = v.removeprefix(prefix)

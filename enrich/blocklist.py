@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 from urllib.parse import urlsplit
 
+from agent.schema import PATH_HOSTED, shared_platform
 from watcher.sources import fetch
 
 log = logging.getLogger("blocklist")
@@ -37,13 +38,25 @@ def parse_openphish(text: str) -> set[str]:
             continue
         if host:
             hosts.add(_host(host))
+            if _host(host) in PATH_HOSTED:  # the tenant is the path: sites.google.com/view/x
+                path = urlsplit(line).path.strip("/").lower()
+                if path:
+                    hosts.add(f"{_host(host)}/{path}")
     return hosts
 
 
 def is_listed(domain: str, hosts: set[str]) -> bool:
-    """True if the domain or one of its parents (2+ labels) is on the list."""
-    labels = _host(domain).split(".")
-    return any(".".join(labels[i:]) in hosts for i in range(len(labels) - 1))
+    """True if the domain or one of its parents (2+ labels) is on the list.
+
+    On shared hosting, parents stop at the tenant: a listed page on sites.google.com or
+    other.vercel.app says nothing about foo.vercel.app."""
+    value = _host(domain)
+    if "/" in value:  # path-hosted tenant
+        return value in hosts
+    labels = value.split(".")
+    platform = shared_platform(value)
+    min_labels = len(platform.split(".")) + 1 if platform else 2
+    return any(".".join(labels[i:]) in hosts for i in range(len(labels) - min_labels + 1))
 
 
 @dataclass

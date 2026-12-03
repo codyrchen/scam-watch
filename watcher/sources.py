@@ -10,6 +10,7 @@ is the only place that touches the network.
 """
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import re
@@ -39,10 +40,16 @@ class Post:
     excerpt: str         # truncated text, never the full post
     fetched_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     is_bot: bool = False  # account self-declares as automated (Mastodon account.bot)
+    author_key: str = ""  # short hash of the account/channel; campaigns count distinct authors
 
     @property
     def text(self) -> str:
         return f"{self.title}\n\n{self.excerpt}".strip()
+
+
+def author_key(account: str) -> str:
+    """Stable, short, one-way key for an account, so the handle itself is never stored."""
+    return hashlib.sha256(account.encode()).hexdigest()[:16] if account else ""
 
 
 def fetch(url: str, timeout: float = 15.0) -> str:
@@ -117,6 +124,7 @@ def parse_telegram_preview(html_text: str, channel: str) -> list[Post]:
             posted_at=_parse_dt(time_el["datetime"]),
             title="",
             excerpt=_clean(text_el.get_text(" ")),
+            author_key=author_key(f"https://t.me/{channel}"),
         ))
     return posts
 
@@ -163,6 +171,7 @@ def parse_mastodon_tag(json_text: str, tag: str) -> list[Post]:
             title=_clean(status.get("spoiler_text", "")),
             excerpt=text,
             is_bot=bool((status.get("account") or {}).get("bot")),
+            author_key=author_key((status.get("account") or {}).get("url", "")),
         ))
     return posts
 

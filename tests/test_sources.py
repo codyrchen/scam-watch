@@ -72,3 +72,14 @@ def test_mastodon_cw_becomes_title():
     p = parse_mastodon_tag(json.dumps([status(spoiler_text="crypto scam")]), "scam")[0]
     assert p.title == "crypto scam" and p.excerpt == "hello"
     assert p.is_bot is False  # no account info -> not a bot
+
+
+def test_author_key_is_a_short_hash_never_the_handle():
+    import json as _json
+    statuses = [{"id": str(i), "url": f"https://mastodon.social/@x/{i}", "created_at": "2026-12-02T00:00:00Z",
+                 "visibility": "public", "content": "<p>scam report</p>",
+                 "account": {"url": f"https://mastodon.social/@{name}", "bot": False}}
+                for i, name in enumerate(["lureqjglyg", "lureqjglyg", "someoneelse"])]
+    a, b, c = parse_mastodon_tag(_json.dumps(statuses), "phishing")
+    assert a.author_key == b.author_key != c.author_key
+    assert len(a.author_key) == 16 and "lureqjglyg" not in a.author_key

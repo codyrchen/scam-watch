@@ -17,7 +17,7 @@ Rules:
   - A domain clearly registered for the scam (brand lookalikes, random strings, throwaway TLDs) is severity 3 or higher.
 - rationale: 20 words or fewer, one sentence.
 - indicators: only things that identify the SCAM, never the victim or the poster.
-  - domain: scam websites or phishing URLs (bare domain, e.g. "fake-exchange.io").
+  - domain: scam websites or phishing URLs (bare domain, e.g. "fake-exchange.io"). Write it un-defanged ("evil[.]com" -> "evil.com"). On shared hosting give the full subdomain ("paypal-verify.vercel.app"), never the platform itself (vercel.app, blogspot.com, weebly.com, trycloudflare.com...); for Google Sites give the path ("sites.google.com/view/name"). Skip patterns with wildcards.
   - wallet_prefix: first 8 characters of a scam wallet address only. Never output a full address.
   - platform: where first contact happened (e.g. "telegram", "whatsapp", "linkedin", "hinge").
   - org_name: a fake company, "trading platform", or recruiter brand that the scammers made up.

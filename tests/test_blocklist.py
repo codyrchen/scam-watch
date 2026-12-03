@@ -123,3 +123,25 @@ def test_old_database_gets_is_bot_column(tmp_path):
     old.close()
     conn = db.connect(str(path))
     assert conn.execute("SELECT is_bot FROM posts").fetchone()[0] == 0  # existing rows default to human
+
+
+def test_shared_hosting_parent_never_matches_other_tenants():
+    hosts = parse_openphish("https://sites.google.com/view/listed-page\nhttps://other.vercel.app/x\n"
+                            "https://vercel.app/\n")
+    assert "sites.google.com/view/listed-page" in hosts
+    assert is_listed("sites.google.com/view/listed-page", hosts)
+    assert not is_listed("sites.google.com/view/acessopjonline", hosts)  # same host, different tenant
+    assert not is_listed("cashapp-liart.vercel.app", hosts)              # vercel.app itself is listed
+    assert is_listed("other.vercel.app", hosts)
+    assert is_listed("login.other.vercel.app", hosts)                   # deeper under a listed tenant
+
+
+def test_old_database_gets_author_key_column(tmp_path):
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE posts (id INTEGER PRIMARY KEY, source TEXT NOT NULL, post_id TEXT NOT NULL, "
+                "url TEXT NOT NULL, posted_at TEXT NOT NULL, detected_at TEXT NOT NULL, excerpt TEXT, "
+                "simhash INTEGER NOT NULL, near_dup_of INTEGER, UNIQUE (source, post_id))")
+    old.commit()
+    old.close()
+    assert "author_key" in {r[1] for r in db.connect(str(path)).execute("PRAGMA table_info(posts)")}

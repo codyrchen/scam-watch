@@ -26,7 +26,7 @@ poller ──> sources (Mastodon tag API, t.me/s) ──> Post
 pipeline: insert (UNIQUE source+post_id) ─> simhash near-dup ─> LLM score (JSON, pydantic, retries)
               │
               ▼
-indicators: new_indicator?  campaign (≥3 independent posts in 6h)?  ─> alerts (UNIQUE) ─> Discord
+indicators: new_indicator?  campaign (≥3 separate authors in 6h)?  ─> alerts (UNIQUE) ─> Discord
               │
               ▼
 enrich: domain already on OpenPhish? (listed / not listed / unknown) ─> shown in alert + dashboard
@@ -89,7 +89,8 @@ _Fill in only with measured numbers. State the sample size and polling interval 
 
 ## Known limits
 
-- The Mastodon tag timeline only shows posts federated to mastodon.social, and many #scam / #phishing posts are automated phishing-feed bots. Bot accounts (`account.bot`) are scored and can raise new-indicator alerts but never count toward campaigns.
+- The Mastodon tag timeline only shows posts federated to mastodon.social, and many #scam / #phishing posts are automated phishing-feed bots. Bot accounts (`account.bot`) are scored and can raise new-indicator alerts but never count toward campaigns, and campaigns count distinct authors (a 16-char hash of the account, never the handle): in the 24h run, one non-bot account posting the same lure 3 times produced a false campaign.
+- Domain indicators are refanged (`evil[.]com`, `hxxp://`), must be a real hostname (no wildcards), and on shared hosting (`vercel.app`, `blogspot.com`, `trycloudflare.com`, ... see `SHARED_HOSTING` in `agent/schema.py`) only the tenant subdomain counts, never the platform. Google Sites keeps its path. The OpenPhish check also stops at the tenant.
 - Telegram previews can lag behind the live site, so post→alert time is bounded by the source, not the agent.
 - The near-duplicate check is a linear scan over recent posts. That's fine at demo scale but would need LSH buckets for more volume.
 - Blocklist enrichment uses OpenPhish's free feed only (a few hundred URLs, updated about twice a day), so "not listed" is weak evidence. URLhaus exports need an abuse.ch Auth-Key since 2026-10-21, which requires an account, so URLhaus isn't used.
