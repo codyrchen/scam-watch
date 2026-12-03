@@ -84,7 +84,8 @@ _Fill in only with measured numbers. State the sample size and polling interval 
 
 - Run window: 
 - Posts processed / duplicates blocked / alerts sent: 
-- Held-out test set: n = , precision =  (x/y), recall =  (x/y)
+- Held-out test set (prompt v1): n = 45, precision = 1.00 (9/9), recall = 0.56 (9/16). Zero false alerts, but too cautious: it missed brand or lure words that were run together or misspelled, treated page-loading scanners (urlDNA) like unverified bot flags, and had no rule for links aimed at a single victim. Prompt v2 fixes these with general rules; this test split was used to find them, so v2 needs a fresh held-out set before it gets a number here.
+- Tune set (51 hand-labeled posts, used to write the rules, so optimistic): stored model output before any changes: precision 0.54 (19/35), recall 0.90 (19/21) → after prefilter + label fixes: 0.70 / 0.91 → prompt v2: precision 0.95 (21/22), recall 1.00 (21/21). Most false alerts came from one feed bot (phishdestroy.io) flagging generic domains it hadn't checked, and from news posts about closed cases; the prefilter alone removed 8 posts with no real alert lost.
 - Detect→alert latency: median , p90 
 - Post→alert latency: median  (includes the 30–60 s polling interval and source feed lag)
 - Cost per 1,000 posts:  (from `/healthz` counters `llm_input_tokens` / `llm_output_tokens`, which include retries)
@@ -97,3 +98,5 @@ _Fill in only with measured numbers. State the sample size and polling interval 
 - The near-duplicate check is a linear scan over recent posts. That's fine at demo scale but would need LSH buckets for more volume.
 - Blocklist enrichment uses OpenPhish's free feed only (a few hundred URLs, updated about twice a day), so "not listed" is weak evidence. URLhaus exports need an abuse.ch Auth-Key since 2026-10-21, which requires an account, so URLhaus isn't used.
 - Small labeled set: treat precision and recall as rough.
+- Redaction removes every phone number, email and handle, including scammers' own: a post listing scam call numbers or a fake account's handle reaches the model with its indicators already stripped, so those scams can't alert. Telling a scammer's number from a victim's is unsolved.
+- An impersonated brand alone never alerts, by design, so an official warning that names only a targeted bank (no domain) scores severity 3 but produces no alert.
